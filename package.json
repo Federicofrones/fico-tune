@@ -1,0 +1,22 @@
+{
+  "name": "fico-tune",
+  "version": "1.1.0",
+  "private": true,
+  "description": "FICO TUNE · Deep Glass / Studio — Instrumento HF RX-ONLY para Radtel RT-950 Pro con Ferrite (CX0048)",
+  "scripts": {
+    "serve": "npx --yes serve app -l 8080",
+    "cap:sync": "npx cap sync",
+    "cap:ios": "npx cap open ios",
+    "cap:android": "npx cap open android"
+  },
+  "dependencies": {
+    "@capacitor-community/bluetooth-le": "^7.0.0",
+    "@capacitor/android": "^7.0.0",
+    "@capacitor/core": "^7.0.0",
+    "@capacitor/haptics": "^7.0.0",
+    "@capacitor/ios": "^7.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.0.0"
+  }
+}
