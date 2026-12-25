@@ -26,8 +26,15 @@ button{touch-action:manipulation;min-height:44px;-webkit-appearance:none;appeara
 .dialarea svg{touch-action:none;-webkit-user-select:none;user-select:none}
 .hright{display:flex;align-items:center;gap:6px}
 .linkpill{flex:0 0 auto;min-height:44px;margin:-10px 0;padding:0 4px 0 8px;background:none;border:0;box-shadow:none;font-size:10px;font-weight:400;color:#d7bd84;letter-spacing:1px;cursor:pointer}
-.linkpill[data-s=connected]{color:#a9dcb8}.linkpill[data-s=connecting]{color:#d7bd84;animation:blink 1s steps(2) infinite}.linkpill[data-s=disconnected]{color:#e09a8c}
+.linkpill[data-s=connected]{color:#a9dcb8}.linkpill[data-s=sim]{color:#8fc4d4}.linkpill[data-s=connecting]{color:#d7bd84;animation:blink 1s steps(2) infinite}.linkpill[data-s=disconnected]{color:#e09a8c}
 @keyframes blink{50%{opacity:.45}}
+.syncbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:-7px 0 12px;padding:7px 10px;border-radius:5px;border:1px solid #4d6169;background:#151f23;font:10px var(--mono);color:#b7c9ce;line-height:1.35}
+.syncbar[data-k=busy]{border-color:#7d8c78;color:#d6dfc4;background:#1a2422}
+.syncbar[data-k=ok]{border-color:#5a846b;color:#bfe5cb;background:#13241c}
+.syncbar[data-k=warn]{border-color:#9e8247;color:#f0dbab;background:#241f14}
+.syncbar[data-k=error]{border-color:#a6553e;color:#f2c9b8;background:#261816}
+.syncbar span{flex:1;min-width:0;word-break:break-word}
+.syncbar button{flex:0 0 auto;min-height:32px;padding:4px 9px;font-size:9px;letter-spacing:.8px}
 .navstrip{display:flex;align-items:center;gap:6px;margin-bottom:13px;background:#1d262a;border:1px solid #5e6a6e;padding:4px;border-radius:6px;box-shadow:inset 0 2px 4px #0009}
 .navcur{flex:1;min-width:0;padding:0 8px;font-size:10px;letter-spacing:1.2px;color:#d1f0dc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .navcur small{display:block;font-size:8px;color:#8fa6ad;letter-spacing:1.4px;margin-top:2px}
@@ -101,6 +108,12 @@ input.bad{border-color:#a64133;background:#2a1d1a}
 <div class="navstrip">
   <div class="navcur"><span id="modTitle">HF · ONDA CORTA</span><small id="modSub">SI4732 / VFO ANALÓGICO</small></div>
   <button type="button" class="menubtn" id="btnMenu" aria-expanded="false" aria-controls="moduleMenu">MENÚ</button>
+</div>
+
+<!-- Barra compacta de estado de sincronización radio ↔ celular -->
+<div class="syncbar" id="syncBanner" hidden role="status" aria-live="polite">
+  <span id="syncText">—</span>
+  <button type="button" id="btnSyncRetry" hidden>REINTENTAR</button>
 </div>
 
 <!-- Menú maestro de secciones Ferrite / FICO 0.9.8 -->
@@ -225,7 +238,7 @@ input.bad{border-color:#a64133;background:#2a1d1a}
     <div class="row"><span id="satSubLeft">UPLINK —</span><span id="satSubRight">TONO — · TRIM 0</span></div>
   </div>
   <div class="kpad">
-    <button type="button" id="btnOpenSat">ABRIR SAT</button>
+    <button type="button" id="btnOpenSat">RESINCRON.</button>
     <button type="button" data-satkey="UP">▲ SUBIR</button>
     <button type="button" data-satkey="DOWN">▼ BAJAR</button>
     <button type="button" data-satkey="MENU">OK PASE</button>
@@ -240,13 +253,13 @@ input.bad{border-color:#a64133;background:#2a1d1a}
   <div class="ilist" id="satCatalogList"></div>
 </section>
 
-<!-- ==================== 5. APRS ==================== -->
+<!-- ==================== 5. APRS (SOLO RECEPCIÓN) ==================== -->
 <section id="secAprs" hidden>
   <div class="tab" id="aprsTabs">
     <button type="button" data-atab="heard" class="active">ESCUCHADAS</button>
     <button type="button" data-atab="msgs">MENSAJES</button>
-    <button type="button" data-atab="tx">ENVIAR</button>
   </div>
+  <div class="note" style="margin-top:0;margin-bottom:8px">SOLO RECEPCIÓN (RX ONLY): lectura en tiempo real de estaciones y mensajes APRS. Sin transmisión de balizas ni mensajes.</div>
   <div id="aprsHeardPane">
     <div class="ilist" id="aprsHeardList"></div>
     <button type="button" class="main" id="btnReloadAprs">ACTUALIZAR APRS</button>
@@ -254,18 +267,6 @@ input.bad{border-color:#a64133;background:#2a1d1a}
   <div id="aprsMsgsPane" hidden>
     <div class="ilist" id="aprsMsgsList"></div>
     <button type="button" class="main" id="btnReloadMsgs">ACTUALIZAR MENSAJES</button>
-  </div>
-  <div id="aprsTxPane" hidden>
-    <div class="note warn" id="aprsTxLockNote">CANDADO RX-ONLY ACTIVO: desbloquéalo en SISTEMA para autorizar baliza o mensajes APRS manuales.</div>
-    <form class="formcol" id="aprsSendForm" autocomplete="off">
-      <input id="aprsTo" type="text" maxlength="9" placeholder="Destino (ej. CX1AA-10)" aria-label="Indicativo destino">
-      <input id="aprsText" type="text" maxlength="67" placeholder="Mensaje APRS (máx. 67 caracteres ASCII)" aria-label="Texto APRS">
-      <div class="buttons" style="margin-top:2px">
-        <button type="submit" id="btnAprsSend">ENVIAR MENSAJE</button>
-        <button type="button" id="btnAprsBeacon">BALIZA AHORA</button>
-      </div>
-    </form>
-    <div class="note" id="aprsTxStatus" hidden></div>
   </div>
 </section>
 
@@ -336,19 +337,15 @@ input.bad{border-color:#a64133;background:#2a1d1a}
   <div class="kvgrid" id="sysGrid"></div>
   <div class="legend">DIAGNÓSTICO INTERNO (UI RADIO)</div>
   <div class="screen" id="sysRaw" style="font:10px var(--mono);color:#b7c9ce;white-space:pre-wrap;line-height:1.55;max-height:170px;overflow:auto">Conecta la radio o SIM FERRITE para leer el diagnóstico.</div>
-  <div class="legend">SEGURIDAD DE TRANSMISIÓN</div>
-  <div class="tray">
-    <button type="button" id="btnLockRx" class="active">CANDADO RX-ONLY</button>
-    <button type="button" id="btnUnlockAprs">AUTORIZAR APRS TX</button>
-  </div>
-  <div class="note" id="sysSecNote">PTT remoto, reinicio y escritura de calibración permanecen bloqueados permanentemente en el protocolo.</div>
+  <div class="legend">SEGURIDAD DE PROTOCOLO</div>
+  <div class="note" id="sysSecNote">BLOQUEO RX-ONLY PERMANENTE: PTT, balizas/mensajes APRS TX, escritura de canales/calibración, comandos y reinicio están bloqueados en la capa de enlace.</div>
   <button type="button" class="main" id="btnReloadSys">ACTUALIZAR DIAGNÓSTICO</button>
 </section>
 
 <div class="foot"><span id="footLeft">RT-950 PRO · FERRITE</span><span id="footRight">CX0048</span></div>
 </div>
-<script src="js/ferrite-link.js"></script>
-<script src="js/transport.js"></script>
-<script src="js/app.js"></script>
-<script src="js/sections.js"></script>
+<script src="js/ferrite-link.js?v=2.1"></script>
+<script src="js/transport.js?v=2.1"></script>
+<script src="js/app.js?v=2.1"></script>
+<script src="js/sections.js?v=2.1"></script>
 </body></html>
