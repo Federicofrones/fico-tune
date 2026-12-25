@@ -1,8 +1,13 @@
-/* FICO TUNE — Ferrite Link Protocol v1 (Suite Completa + Protección RX-ONLY por defecto)
+/* FICO TUNE — Ferrite Link Protocol v1 (STRICT RX-ONLY HARDENED)
  * Verificado byte a byte contra ferrite-core/src/link.rs, liveview.rs, sat/wire.rs y ferrite-app/src/link/*.rs (FICO 0.9.8).
- * Bloqueados de forma permanente por seguridad: Remote PTT (KEY 0x80 / >=24), REBOOT, STOCK_RESTORE,
- * DATA_WRITE, WRITE/WRITE_MANY de canales/ajustes/calibración, DELETE y CMD.
- * Acciones APRS TX explícitas (BEACON 0x36, MSG_SEND 0x54) requieren desbloqueo explícito del usuario (txUnlocked=true).
+ *
+ * SEGURIDAD ESTRICTA SOLO RECEPCIÓN (RX ONLY):
+ * Bloqueados de forma permanente e inhabilitable en el codificador de tramas:
+ * - Remote PTT (KEY 0x80 y códigos >= 24)
+ * - BEACON (0x36), MSG_SEND (0x54), MSG_STOP (0x55), MSG_DELETE (0x59)
+ * - WRITE (0x11), DELETE (0x12), BEGIN (0x13), END (0x14), WRITE_MANY (0x18)
+ * - REBOOT (0x21), CMD (0x31), STOCK_RESTORE (0x60), DATA_WRITE (0x62)
+ * - Pulsación larga en tecla 9 (guardar canal en flash) y modificaciones TX en SLOT (power/offset/tx_tone)
  */
 (() => {
   'use strict';
@@ -11,6 +16,7 @@
   const MAX_PAYLOAD = 240;
   const ANSWER = 0x80;
 
+  // Únicos mensajes permitidos (100 % RX / lectura / navegación / reloj / GPS local)
   const MSG = Object.freeze({
     HELLO: 0x01,
     INFO: 0x02,
@@ -24,15 +30,12 @@
     UI: 0x33,
     STATE: 0x34,
     TUNE: 0x35,
-    BEACON: 0x36,
     PHONE_POS: 0x37,
     LOG_READ: 0x40,
     SUBSCRIBE: 0x50,
     EVENT: 0x51,
     HEARD: 0x52,
     MSGS: 0x53,
-    MSG_SEND: 0x54,
-    MSG_STOP: 0x55,
     CLOCK: 0x63,
   });
 
@@ -66,6 +69,9 @@
     FREQ: 1, MODE: 2, POWER: 4, RX_TONE: 8, TX_TONE: 16, VFO: 32, ACTIVE: 64, OFFSET: 128,
   });
 
+  // Campos permitidos en SLOT (prohibidos POWER, TX_TONE, OFFSET)
+  const SLOT_RX_SAFE_MASK = SLOT_MASK.FREQ | SLOT_MASK.MODE | SLOT_MASK.VFO | SLOT_MASK.ACTIVE;
+
   const STATE_FLAG = Object.freeze({
     RADIO_TX: 1, RADIO_DRY: 2, RADIO_LOCKED: 4, RADIO_BAT_LOW: 8,
     ON_CHANNEL: 1, SCANNING: 2, OPEN: 4, TRANSMITTING: 8, APRS: 16, BROADCAST: 32, MUTED: 64, OFF: 128,
@@ -75,10 +81,8 @@
   const SAFE_OUT_TYPES = new Set([
     MSG.HELLO, MSG.INFO, MSG.AUTH, MSG.READ, MSG.USED, MSG.SLOT, MSG.READ_MANY,
     MSG.KEY, MSG.MORE, MSG.UI, MSG.STATE, MSG.TUNE, MSG.PHONE_POS, MSG.LOG_READ,
-    MSG.SUBSCRIBE, MSG.HEARD, MSG.MSGS, MSG.MSG_STOP, MSG.CLOCK,
+    MSG.SUBSCRIBE, MSG.HEARD, MSG.MSGS, MSG.CLOCK,
   ]);
-
-  const EXPLICIT_TX_TYPES = new Set([MSG.BEACON, MSG.MSG_SEND]);
 
   const STATUS_NAMES = [
     'ok', 'bad frame', 'unknown type', 'bad argument', 'refused',
@@ -142,7 +146,7 @@
 
   class RxOnlyFirewallError extends Error {
     constructor(detail) {
-      super(`Bloqueado por seguridad: ${detail}`);
+      super(`Bloqueado por seguridad RX-ONLY: ${detail}`);
       this.name = 'RxOnlyFirewallError';
     }
   }
@@ -158,15 +162,16 @@
     }
   }
 
-  function assertAllowedOut(ty, payload, allowExplicitTx = false) {
-    if (EXPLICIT_TX_TYPES.has(ty)) {
-      if (!allowExplicitTx) {
-        throw new RxOnlyFirewallError(`TX APRS (0x${ty.toString(16)}) bloqueado mientras RX-ONLY esté activo`);
-      }
-      return;
-    }
+  /** Firewall estricto RX-ONLY: ninguna trama saliente puede emitir RF ni escribir flash/calibración. */
+  function assertRxOnlySafe(ty, payload) {
     if (!SAFE_OUT_TYPES.has(ty)) {
-      throw new RxOnlyFirewallError(`mensaje 0x${(ty & 0xFF).toString(16).padStart(2, '0')} prohibido`);
+      throw new RxOnlyFirewallError(`mensaje 0x${(ty & 0xFF).toString(16).padStart(2, '0')} prohibido (solo recepción)`);
+    }
+    if (ty === MSG.SLOT && payload && payload.length >= 2) {
+      const mask = payload[1];
+      if ((mask & ~SLOT_RX_SAFE_MASK) !== 0) {
+        throw new RxOnlyFirewallError(`máscara SLOT 0x${mask.toString(16)} contiene campos de TX no permitidos`);
+      }
     }
     if (ty === MSG.KEY) {
       if (!payload || payload.length !== 2) {
@@ -181,7 +186,10 @@
         if (signed === 0 || Math.abs(signed) > 20) throw new RxOnlyFirewallError(`KNOB fuera de rango (${signed})`);
       } else {
         if (act !== KEY_ACT.SHORT && act !== KEY_ACT.LONG) throw new RxOnlyFirewallError('retención KEY no permitida');
-        if (act === KEY_ACT.LONG && k === KEY_CODES['9']) throw new RxOnlyFirewallError('guardado implícito bloqueado');
+        // En pulsación larga solo permitimos BACK (go_home seguro). Bloqueamos 9 (guardar canal), 2 (potencia), # (lock/crossband), etc.
+        if (act === KEY_ACT.LONG && k !== KEY_CODES.BACK) {
+          throw new RxOnlyFirewallError(`pulsación larga en tecla ${k} bloqueada por seguridad RX-ONLY`);
+        }
       }
     }
   }
@@ -224,8 +232,8 @@
     return out;
   }
 
-  function buildFrame(ty, seq, payload = [], skipFirewall = false, allowExplicitTx = false) {
-    if (!skipFirewall) assertAllowedOut(ty, payload, allowExplicitTx);
+  function buildFrame(ty, seq, payload = [], skipFirewall = false) {
+    if (!skipFirewall) assertRxOnlySafe(ty, payload);
     if (payload.length > MAX_PAYLOAD) throw new Error('payload > 240');
     const body = [ty & 0xFF, seq & 0xFF, ...payload];
     const c = crc16(body);
@@ -384,7 +392,7 @@
       batteryLow: !!(b[o + 2] & STATE_FLAG.RADIO_BAT_LOW),
       batteryPct: b[o + 3],
       batteryMv: u16le(b, o + 4),
-      gpsState: b[o + 6], // 0 off, 1 searching, 2 fix
+      gpsState: b[o + 6],
       sats: b[o + 7],
       lat: hasPos ? lat / 1e7 : null,
       lon: hasPos ? lon / 1e7 : null,
@@ -433,83 +441,43 @@
 
   function formatToneWord(w) {
     if (!w) return '';
-    if (w & 0x8000) {
-      const code = (w & 0x3FFF).toString(8).padStart(3, '0');
-      return `D${code}${w & 0x4000 ? 'I' : 'N'}`;
-    }
+    if (w & 0x8000) return `D${(w & 0x3FFF).toString(8).padStart(3, '0')}${w & 0x4000 ? 'I' : 'N'}`;
     return `${(w / 10).toFixed(1)} Hz`;
   }
 
   function parseChannelRecord(idx, b) {
     if (b.length < 36) return null;
-    const num = u16le(b, 0);
-    const zone = u16le(b, 2);
-    const freqHz = u32le(b, 4) * 10;
-    const name = cstr(b, 8, 16);
-    const modeId = b[24];
-    const narrow = !!b[25];
-    const rxTone = u16le(b, 26);
-    const txTone = u16le(b, 28);
-    const offsetHz = i32le(b, 30) * 10;
-    const power = b[34];
-    const flags = b.length > 39 ? b[39] : 0;
+    const num = u16le(b, 0), zone = u16le(b, 2), freqHz = u32le(b, 4) * 10, name = cstr(b, 8, 16);
+    const modeId = b[24], narrow = !!b[25], rxTone = u16le(b, 26), txTone = u16le(b, 28);
+    const offsetHz = i32le(b, 30) * 10, power = b[34], flags = b.length > 39 ? b[39] : 0;
     const effMode = (modeId === 0 && narrow) ? 'NFM' : (MODES_ALL[modeId] || 'FM');
     return {
-      idx, num, zone, freqHz, name,
-      mode: effMode, modeId,
-      rxTone: formatToneWord(rxTone),
-      txTone: formatToneWord(txTone),
-      offsetHz,
+      idx, num, zone, freqHz, name, mode: effMode, modeId,
+      rxTone: formatToneWord(rxTone), txTone: formatToneWord(txTone), offsetHz,
       power: POWER_NAMES[power] || 'LOW',
-      skip: !!(flags & 1),
-      aprs: !!(flags & 2),
-      rxOnly: !!(flags & 4),
-      priority: !!(flags & 0x80),
+      skip: !!(flags & 1), aprs: !!(flags & 2), rxOnly: !!(flags & 4), priority: !!(flags & 0x80),
       isHf: freqHz < 18000000,
     };
   }
 
   function parseZoneRecord(idx, b) {
     if (b.length < 16) return null;
-    return {
-      idx,
-      name: cstr(b, 0, 16) || `Zona ${idx + 1}`,
-      scanAll: !!b[16],
-      shown: b.length > 17 ? !!b[17] : true,
-      byDistance: b.length > 18 ? !!b[18] : false,
-    };
+    return { idx, name: cstr(b, 0, 16) || `Zona ${idx + 1}`, scanAll: !!b[16], shown: b.length > 17 ? !!b[17] : true, byDistance: b.length > 18 ? !!b[18] : false };
   }
 
   function parsePresetRecord(idx, b) {
     if (b.length < 23) return null;
-    return {
-      idx,
-      name: cstr(b, 0, 12) || `Rango ${idx + 1}`,
-      startHz: u32le(b, 12) * 10,
-      endHz: u32le(b, 16) * 10,
-      stepIdx: b[20],
-      mode: MODES_ALL[b[21]] || 'FM',
-    };
+    return { idx, name: cstr(b, 0, 12) || `Rango ${idx + 1}`, startHz: u32le(b, 12) * 10, endHz: u32le(b, 16) * 10, stepIdx: b[20], mode: MODES_ALL[b[21]] || 'FM' };
   }
 
   function parseSatRecord(idx, b) {
     if (b.length < 152) return null;
-    const status = SAT_STATUS[b[0]] || 'Desconocido';
-    const flags = b[1];
-    const ntp = Math.min(5, b[2]);
-    const norad = u32le(b, 4);
-    const name = cstr(b, 8, 16);
-    const epoch = u32le(b, 24);
+    const status = SAT_STATUS[b[0]] || 'Desconocido', flags = b[1], ntp = Math.min(5, b[2]);
+    const norad = u32le(b, 4), name = cstr(b, 8, 16), epoch = u32le(b, 24);
     const tps = [];
     for (let k = 0; k < ntp; k++) {
       const o = 72 + 16 * k;
-      tps.push({
-        upHz: u32le(b, o) * 10,
-        downHz: u32le(b, o + 4) * 10,
-        toneHz: u16le(b, o + 8) / 10,
-        armHz: u16le(b, o + 10) / 10,
-        kind: SAT_TP_KIND[b[o + 12]] || 'Voz',
-      });
+      tps.push({ upHz: u32le(b, o) * 10, downHz: u32le(b, o + 4) * 10, toneHz: u16le(b, o + 8) / 10, armHz: u16le(b, o + 10) / 10, kind: SAT_TP_KIND[b[o + 12]] || 'Voz' });
     }
     return { idx, status, halfDuplex: !!(flags & 1), uhfOnly: !!(flags & 2), norad, name, epoch, tps };
   }
@@ -517,22 +485,12 @@
   function parseSatInfoRecord(b) {
     if (b.length < 12) return null;
     const d = i16le(b, 0);
-    return {
-      declDeg: d === 0x7FFF ? null : d / 10,
-      stampUtc: u32le(b, 4),
-      writtenUtc: u32le(b, 8),
-    };
+    return { declDeg: d === 0x7FFF ? null : d / 10, stampUtc: u32le(b, 4), writtenUtc: u32le(b, 8) };
   }
 
   function parseWaypointRecord(idx, b) {
     if (b.length < 25) return null;
-    return {
-      idx,
-      name: cstr(b, 0, 16),
-      lat: i32le(b, 16) / 1e7,
-      lon: i32le(b, 20) / 1e7,
-      source: WP_SOURCES[b[24]] || 'Otro',
-    };
+    return { idx, name: cstr(b, 0, 16), lat: i32le(b, 16) / 1e7, lon: i32le(b, 20) / 1e7, source: WP_SOURCES[b[24]] || 'Otro' };
   }
 
   function parseStation(b, o) {
@@ -552,9 +510,7 @@
   }
 
   function parseMessage(b, o) {
-    const inbound = !!b[o++];
-    const stateCode = b[o++];
-    const tries = b[o++];
+    const inbound = !!b[o++], stateCode = b[o++], tries = b[o++];
     const agoS = u32le(b, o); o += 4;
     let peer, text;
     [peer, o] = lenStr(b, o);
@@ -563,13 +519,8 @@
   }
 
   function parseLogEntry(b, o) {
-    const seq = u32le(b, o);
-    const agoS = u32le(b, o + 4);
-    const srcId = b[o + 8];
-    const slot = b[o + 9];
-    const flags = b[o + 10];
-    const freqHz = u32le(b, o + 11) * 10;
-    const id = u32le(b, o + 15);
+    const seq = u32le(b, o), agoS = u32le(b, o + 4), srcId = b[o + 8], slot = b[o + 9], flags = b[o + 10];
+    const freqHz = u32le(b, o + 11) * 10, id = u32le(b, o + 15);
     o += 23;
     let lat = null, lon = null;
     if (flags & 2) { lat = i32le(b, o) / 1e7; lon = i32le(b, o + 4) / 1e7; o += 8; }
@@ -577,26 +528,20 @@
     [name, o] = lenStr(b, o);
     [text, o] = lenStr(b, o);
     return [{
-      seq, agoS,
-      source: LOG_SOURCES[srcId] || `#${srcId}`,
-      slot: slot < 3 ? 'ABC'[slot] : 'HF',
-      unread: !!(flags & 1),
+      seq, agoS, source: LOG_SOURCES[srcId] || `#${srcId}`,
+      slot: slot < 3 ? 'ABC'[slot] : 'HF', unread: !!(flags & 1),
       freqHz, id, lat, lon, name, text,
     }, o];
   }
 
-  /** Calcula Maidenhead Grid Locator (6 caracteres, p.ej. GF15pp). */
   function toMaidenhead(lat, lon) {
     if (lat === null || lon === null || !Number.isFinite(lat) || !Number.isFinite(lon)) return '—';
     const x = lon + 180, y = lat + 90;
-    const A = 65, a = 97;
-    const f1 = Math.floor(x / 20), f2 = Math.floor(y / 10);
-    const s1 = Math.floor((x % 20) / 2), s2 = Math.floor(y % 10);
-    const u1 = Math.floor(((x % 2) / 2) * 24), u2 = Math.floor((y % 1) * 24);
-    return String.fromCharCode(A + f1, A + f2) + s1 + s2 + String.fromCharCode(a + u1, a + u2);
+    return String.fromCharCode(65 + Math.floor(x / 20), 65 + Math.floor(y / 10)) +
+      Math.floor((x % 20) / 2) + Math.floor(y % 10) +
+      String.fromCharCode(97 + Math.floor(((x % 2) / 2) * 24), 97 + Math.floor((y % 1) * 24));
   }
 
-  // ---- UI Readback & HF/Sat/Tools Parser ----
   function parseUiLine(line) {
     const pos = [], kv = {};
     let i = 0;
@@ -622,12 +567,26 @@
     return [pos[0] || '', pos.slice(1), kv];
   }
 
+  /** Parsea línea compacta `UI what=2` (`st scr=Home act=A keyed=- remote=0 mode=off ...`). */
+  function parseStatusLine(textIn) {
+    const line = String(textIn || '').trim().split('\n')[0] || '';
+    const [kind, , kv] = parseUiLine(line);
+    if (kind !== 'st') return null;
+    return {
+      screenId: kv.scr || '',
+      activeSlot: kv.act || 'A',
+      keyed: kv.keyed || '-',
+      mode: kv.mode || 'off',
+      raw: line,
+    };
+  }
+
   function parseUi(textIn) {
     const ui = {
       lines: textIn.split('\n').filter(Boolean),
       cards: [], rows: [], hints: [], screen: null, hf: null, state: null, bar: null,
-      sat: null, pass: null, scope: null, counter: null, tsearch: null, sstv: null, gps: null, pos: null, near: null,
-      toast: null, popup: null, other: [],
+      sat: null, pass: null, scope: null, counter: null, tsearch: null, sstv: null,
+      gps: null, pos: null, near: null, toast: null, popup: null, other: [],
     };
     for (const line of ui.lines) {
       const [kind, pos, kv] = parseUiLine(line);
@@ -695,17 +654,19 @@
     return { valid: true, sText, eqDbm, rssiDbm, snrDb: snrm ? parseInt(snrm[1], 10) : null };
   }
 
-  /** Sesión Link serializada con soporte completo de Ferrite v1 (UI, STATE, SLOT, TUNE, READ_MANY, APRS, CLOCK, PHONE_POS, LOG). */
+  /** Sesión Link serializada RX-ONLY con descarte seguro de respuestas tardías y cancelación limpia al desconectar. */
   class LinkSession {
     constructor(port) {
       this.port = port;
       this.seq = 0;
+      this.closed = false;
       this.waiting = new Map();
       this.deframer = new Deframer();
       this.chain = Promise.resolve();
       this.sentAt = -Infinity;
       this.lv = new LiveViewDecoder();
       this.stateCache = null;
+      this.lateRepliesIgnored = 0;
 
       this.onLiveUi = null;
       this.onLiveState = null;
@@ -717,6 +678,7 @@
     }
 
     _onData(u8) {
+      if (this.closed) return;
       for (const f of this.deframer.push(u8)) {
         if (f.ty === MSG.EVENT) { this._handleEvent(f.payload); continue; }
         if (!(f.ty & ANSWER)) continue;
@@ -725,12 +687,15 @@
           this.waiting.delete(f.seq);
           clearTimeout(w.timer);
           w.resolve({ status: f.payload[0], rest: f.payload.slice(1) });
+        } else {
+          // Respuesta tardía (llegó tras vencer timeout o no coincide con ninguna espera activa): ignorar limpiamente
+          this.lateRepliesIgnored++;
         }
       }
     }
 
     _handleEvent(p) {
-      if (!p || !p.length) return;
+      if (!p || !p.length || this.closed) return;
       const kind = p[0];
       if (kind === SUB.EV_UI && this.onLiveUi) {
         const txt = this.lv.apply(p.slice(1));
@@ -771,20 +736,23 @@
       this.sentAt = Date.now();
     }
 
-    _send(ty, payload = [], timeout = 6000, allowExplicitTx = false) {
-      assertAllowedOut(ty, payload, allowExplicitTx);
+    _send(ty, payload = [], timeout = 4500) {
+      if (this.closed) return Promise.reject(new Error('Sesión BLE cerrada'));
+      assertRxOnlySafe(ty, payload);
       this.seq = (this.seq + 1) & 0xFF;
       const seq = this.seq;
-      const f = buildFrame(ty, seq, payload, false, allowExplicitTx);
+      const f = buildFrame(ty, seq, payload);
       const now = Date.now();
       const wire = (now - this.sentAt >= QUIET_MS) ? Uint8Array.from([0x00, ...f]) : f;
       this.sentAt = now;
       return new Promise((resolve, reject) => {
         const timer = setTimeout(() => {
           this.waiting.delete(seq);
-          reject(new Error(`Tiempo agotado BLE (0x${ty.toString(16)})`));
+          const err = new Error(`Tiempo agotado esperando respuesta BLE (0x${ty.toString(16)})`);
+          err.isTimeout = true;
+          reject(err);
         }, timeout);
-        this.waiting.set(seq, { ty, resolve, timer });
+        this.waiting.set(seq, { ty, resolve, reject, timer });
         this.port.write(wire).catch((err) => {
           this.waiting.delete(seq);
           clearTimeout(timer);
@@ -793,20 +761,21 @@
       });
     }
 
-    ask(ty, payload = [], timeout = 6000, allowExplicitTx = false) {
-      const run = () => this._send(ty, payload, timeout, allowExplicitTx);
+    ask(ty, payload = [], timeout = 4500) {
+      const run = () => this._send(ty, payload, timeout);
       const p = this.chain.then(run, run);
       this.chain = p.catch(() => {});
       return p;
     }
 
-    async ok(ty, payload = [], busyMs = 3500, allowExplicitTx = false) {
+    async ok(ty, payload = [], busyMs = 3000, timeout = 4500) {
       const deadline = Date.now() + busyMs;
       for (;;) {
-        const { status, rest } = await this.ask(ty, payload, 6000, allowExplicitTx);
+        if (this.closed) throw new Error('Sesión BLE cerrada');
+        const { status, rest } = await this.ask(ty, payload, timeout);
         if (status === 0) return rest;
         if (status !== 7 || Date.now() > deadline) throw new RadioError(status, rest);
-        await sleep(70);
+        await sleep(75);
       }
     }
 
@@ -829,10 +798,7 @@
     async info() {
       const r = await this.ok(MSG.INFO);
       const [version, i] = lenStr(r, 0);
-      const channels = u16le(r, i);
-      const zones = u16le(r, i + 2);
-      const presets = r[i + 4];
-      const region = r[i + 7];
+      const channels = u16le(r, i), zones = u16le(r, i + 2), presets = r[i + 4], region = r[i + 7];
       const [callsign, j] = lenStr(r, i + 8);
       const bByte = r.length > j ? r[j] : 0;
       return { version, channels, zones, presets, region, callsign, build: BUILDS[bByte & 0x7F] || 'unknown' };
@@ -863,16 +829,6 @@
       return this.ok(MSG.TUNE, p);
     }
 
-    async readRecord(what, idx = 0) {
-      const out = [];
-      for (;;) {
-        const a = await this.ok(MSG.READ, [what, ...putU16(idx), ...putU16(out.length), 180]);
-        const total = u16le(a, 0);
-        out.push(...a.slice(2));
-        if (out.length >= total || a.length <= 2) return out;
-      }
-    }
-
     async readMany(what, first = 0, count = 256, maxItems = 120) {
       const out = [];
       let cur = first;
@@ -882,8 +838,7 @@
         const nxt = u16le(a, 0);
         let o = 2;
         while (o + 3 <= a.length) {
-          const i = u16le(a, o);
-          const len = a[o + 2];
+          const i = u16le(a, o), len = a[o + 2];
           out.push([i, a.slice(o + 3, o + 3 + len)]);
           o += 3 + len;
         }
@@ -900,11 +855,7 @@
         const a = await this.ok(MSG.HEARD, [from]);
         const total = a[0] || 0;
         let o = 1, added = 0;
-        while (o < a.length) {
-          const [st, nextO] = parseStation(a, o);
-          list.push(st);
-          o = nextO; added++;
-        }
+        while (o < a.length) { const [st, nextO] = parseStation(a, o); list.push(st); o = nextO; added++; }
         from += added;
         if (!added || from >= total) break;
       }
@@ -918,31 +869,11 @@
         const a = await this.ok(MSG.MSGS, putU16(from));
         const total = u16le(a, 0);
         let o = 2, added = 0;
-        while (o < a.length) {
-          const [m, nextO] = parseMessage(a, o);
-          list.push(m);
-          o = nextO; added++;
-        }
+        while (o < a.length) { const [m, nextO] = parseMessage(a, o); list.push(m); o = nextO; added++; }
         from += added;
         if (!added || from >= total) break;
       }
       return list;
-    }
-
-    async sendAprsMessage(toCall, text, allowExplicitTx = false) {
-      const toB = ascii(String(toCall || '').trim().toUpperCase());
-      const txB = ascii(String(text || '').trim());
-      return this.ok(MSG.MSG_SEND, [toB.length, ...toB, txB.length, ...txB], 3500, allowExplicitTx);
-    }
-
-    async stopAprsMessage(toCall, text) {
-      const toB = ascii(String(toCall || '').trim().toUpperCase());
-      const txB = ascii(String(text || '').trim());
-      return this.ok(MSG.MSG_STOP, [toB.length, ...toB, txB.length, ...txB]);
-    }
-
-    async sendBeacon(allowExplicitTx = false) {
-      return this.ok(MSG.BEACON, [], 3500, allowExplicitTx);
     }
 
     async readLog(maxEntries = 30) {
@@ -952,12 +883,7 @@
         const a = await this.ok(MSG.LOG_READ, [...putU32(before), Math.min(20, maxEntries - out.length)]);
         const n = a[6] || 0;
         let o = 7;
-        for (let k = 0; k < n && o < a.length; k++) {
-          const [e, nextO] = parseLogEntry(a, o);
-          out.push(e);
-          before = e.seq;
-          o = nextO;
-        }
+        for (let k = 0; k < n && o < a.length; k++) { const [e, nextO] = parseLogEntry(a, o); out.push(e); before = e.seq; o = nextO; }
         if (n === 0) break;
       }
       return out;
@@ -965,7 +891,7 @@
 
     async clockRead() {
       const a = await this.ok(MSG.CLOCK);
-      return { utc: u32le(a, 0), source: a[4] || 0 }; // 0 none, 1 GPS, 2 manual/link
+      return { utc: u32le(a, 0), source: a[4] || 0 };
     }
 
     async clockSet(utcSec) {
@@ -974,24 +900,21 @@
     }
 
     async sendPhonePos(lat, lon, altM = null, accM = 15, ageS = 0) {
-      const latI = Math.round(lat * 1e7);
-      const lonI = Math.round(lon * 1e7);
+      const latI = Math.round(lat * 1e7), lonI = Math.round(lon * 1e7);
       const altI = altM === null || !Number.isFinite(altM) ? 0x7FFF : Math.max(-32000, Math.min(32000, Math.round(altM)));
-      const p = [
-        ...putU32(latI >>> 0),
-        ...putU32(lonI >>> 0),
+      return this.ok(MSG.PHONE_POS, [
+        ...putU32(latI >>> 0), ...putU32(lonI >>> 0),
         ...putU16(altI & 0xFFFF),
         ...putU16(Math.min(65535, Math.max(0, Math.round(accM)))),
         ...putU16(Math.min(65535, Math.max(0, Math.round(ageS)))),
-      ];
-      return this.ok(MSG.PHONE_POS, p);
+      ]);
     }
 
-    async press(keyName, how = 'short') {
+    async press(keyName, how = 'short', timeout = 4000) {
       const code = KEY_CODES[String(keyName).toUpperCase()];
       if (code === undefined) throw new Error(`Tecla desconocida: ${keyName}`);
       const act = how === 'long' ? KEY_ACT.LONG : KEY_ACT.SHORT;
-      await this.ok(MSG.KEY, [code, act]);
+      await this.ok(MSG.KEY, [code, act], 3000, timeout);
       if (act === KEY_ACT.LONG) await sleep(780);
     }
 
@@ -1004,18 +927,24 @@
       }
     }
 
-    async uiText(what = 0) {
+    async uiText(what = 0, timeout = 5500) {
       const out = [];
-      let rest = await this.ok(MSG.UI, [what]);
+      let rest = await this.ok(MSG.UI, [what], 3000, timeout);
       for (;;) {
         out.push(dec.decode(Uint8Array.from(rest.slice(1))));
         if (rest[0] === 0) return out.join('');
         if (rest.length === 1) await sleep(60);
-        rest = await this.ok(MSG.MORE);
+        rest = await this.ok(MSG.MORE, [], 3000, timeout);
       }
     }
 
-    async ui() { return parseUi(await this.uiText(0)); }
+    /** Lectura rápida de 1 línea (~80 bytes) del estado de pantalla actual (`UI what=2`). */
+    async uiStatus(timeout = 3500) {
+      const txt = await this.uiText(2, timeout);
+      return parseStatusLine(txt);
+    }
+
+    async ui(timeout = 5500) { return parseUi(await this.uiText(0, timeout)); }
     async radioInfoText() { return this.uiText(4); }
 
     async subscribe(mask, gap100ms = 5, renew = false) {
@@ -1024,20 +953,24 @@
     }
 
     close() {
-      for (const w of this.waiting.values()) clearTimeout(w.timer);
+      this.closed = true;
+      for (const w of this.waiting.values()) {
+        clearTimeout(w.timer);
+        if (w.reject) w.reject(new Error('Conexión BLE cerrada'));
+      }
       this.waiting.clear();
     }
   }
 
   window.FerriteLink = Object.freeze({
-    PROTOCOL, MAX_PAYLOAD, ANSWER, MSG, WHAT, TUNE_OP, SLOT_MASK, STATE_FLAG,
+    PROTOCOL, MAX_PAYLOAD, ANSWER, MSG, WHAT, TUNE_OP, SLOT_MASK, SLOT_RX_SAFE_MASK, STATE_FLAG,
     KEY_CODES, KEY_ACT, KNOB, SUB, MODES_ALL, POWER_NAMES, LOG_SOURCES,
     BLE_SERVICE_UUID, BLE_CHAR_UUID, BLE_CHUNK, BLE_PACE_MS, QUIET_MS,
-    RxOnlyFirewallError, RadioError, assertAllowedOut,
+    RxOnlyFirewallError, RadioError, assertRxOnlySafe,
     crc16, cobsEncode, cobsDecode, buildFrame, parseFrame, Deframer, LiveViewDecoder,
     parseStateRecord, parseChannelRecord, parseZoneRecord, parsePresetRecord,
     parseSatRecord, parseSatInfoRecord, parseWaypointRecord, parseStation, parseMessage, parseLogEntry,
-    toMaidenhead, parseUiLine, parseUi, mhzStringToHz, stepLabelToHz, bwLabelToKey, parseHfSignal,
+    toMaidenhead, parseUiLine, parseStatusLine, parseUi, mhzStringToHz, stepLabelToHz, bwLabelToKey, parseHfSignal,
     u16le, i16le, u32le, i32le, putU16, putU32, LinkSession, ascii, sleep,
   });
 })();

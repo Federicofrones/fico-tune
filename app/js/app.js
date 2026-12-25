@@ -1,4 +1,4 @@
-/* FICO TUNE — Deep Glass / Studio v1.1 (UI + Física Óptica + Integración BLE RX-ONLY)
+/* FICO TUNE — Deep Glass / Studio v2.1 (UI + Física Óptica + Enlace RX-ONLY DEMO / SIM / BLE REAL)
  * Conserva 100% el arte vectorial, paleta, proporciones y flujo canónico de FicoTune_Codex/index.html.
  */
 (() => {
@@ -24,12 +24,46 @@
   let carry = 0;
   let pointer = null;
 
-  // Modo de enlace: 'demo' | 'connected' | 'connecting' | 'disconnected'
+  // Modo de enlace estrictamente diferenciado: 'demo' | 'sim' | 'connected' (BLE real) | 'connecting' | 'disconnected'
   let linkMode = 'demo';
-  let pendingControl = null; // { tray, value } mientras espera confirmación BLE
+  let pendingControl = null;
   let activeCaps = null;
 
+  const isLiveLink = () => linkMode === 'connected' || linkMode === 'sim';
   const adapter = window.FicoTransport ? new window.FicoTransport.FerriteHfAdapter() : null;
+
+  // ---- Banner compacto de estado de sincronización radio ↔ celular ----
+  let syncHideTimer = null;
+  let syncRetryHandler = null;
+
+  function showSyncBanner(kind, text, retryFn = null) {
+    const bar = $('syncBanner');
+    const txt = $('syncText');
+    const btn = $('btnSyncRetry');
+    if (!bar || !txt) return;
+    clearTimeout(syncHideTimer);
+    if (!text) {
+      bar.hidden = true;
+      syncRetryHandler = null;
+      return;
+    }
+    bar.hidden = false;
+    bar.dataset.k = kind || 'busy';
+    txt.textContent = text;
+    syncRetryHandler = typeof retryFn === 'function' ? retryFn : null;
+    if (btn) btn.hidden = !syncRetryHandler;
+    if (kind === 'ok') {
+      syncHideTimer = setTimeout(() => {
+        if (bar.dataset.k === 'ok') bar.hidden = true;
+      }, 2400);
+    }
+  }
+
+  if ($('btnSyncRetry')) {
+    $('btnSyncRetry').onclick = () => {
+      if (syncRetryHandler) syncRetryHandler();
+    };
+  }
 
   // ---- Construcción exacta del Dial de aluminio canónico (§5) ----
   for (let i = 0; i < 100; i++) {
@@ -141,7 +175,6 @@
     return 'HF';
   }
 
-  /** Gira knobRotate y contrarrota los gradientes de la cavidad del dedo alrededor de su centro (0.5, 0.5) en objectBoundingBox. */
   function drawDial() {
     $('knobRotate').setAttribute('transform', `rotate(${rot} 190 190)`);
     const counter = `rotate(${-rot} 0.5 0.5)`;
@@ -197,7 +230,7 @@
     if (turn) rot += n * 3.6;
     hapticTick();
     draw();
-    if (linkMode === 'connected' && adapter) {
+    if (isLiveLink() && adapter) {
       adapter.queueKnobSteps(n);
     }
   }
@@ -260,13 +293,13 @@
     }
   });
 
-  // ---- Controles de bandeja (en modo real esperan confirmación de la radio, §5 y §7) ----
+  // ---- Controles de bandeja (en modo live esperan confirmación de la radio, §5 y §7) ----
   $('modes').querySelectorAll('button').forEach((b) => {
     b.onclick = () => {
       if (b.disabled) return;
       const want = b.textContent;
       hapticTick();
-      if (linkMode === 'connected' && adapter) {
+      if (isLiveLink() && adapter) {
         pendingControl = { tray: 'modes', value: want };
         applyCapabilities();
         adapter.queueMode(want);
@@ -282,11 +315,11 @@
       if (b.disabled) return;
       const want = +b.dataset.step;
       hapticTick();
-      if (linkMode === 'connected' && adapter) {
+      if (isLiveLink() && adapter) {
         pendingControl = { tray: 'steps', value: want };
         applyCapabilities();
         adapter.queueStep(want);
-      } else {
+      } else if (linkMode === 'demo') {
         step = want;
         draw();
       }
@@ -298,7 +331,7 @@
       if (b.disabled) return;
       const want = b.dataset.bw;
       hapticTick();
-      if (linkMode === 'connected' && adapter) {
+      if (isLiveLink() && adapter) {
         pendingControl = { tray: 'filters', value: want };
         applyCapabilities();
         adapter.queueBw(want);
@@ -314,7 +347,7 @@
       const wantF = +b.dataset.f;
       const wantM = b.dataset.m;
       hapticTick();
-      if (linkMode === 'connected' && adapter) {
+      if (isLiveLink() && adapter) {
         const caps = adapter.capabilitiesFor(wantF, wantM);
         const effM = caps.modes.includes(wantM) ? wantM : 'AM';
         pendingControl = { tray: 'modes', value: effM };
@@ -366,7 +399,7 @@
     if (hz !== null && hz >= lo && hz <= hi) {
       $('freqInput').classList.remove('bad');
       $('entry').hidden = true;
-      if (linkMode === 'connected' && adapter) {
+      if (isLiveLink() && adapter) {
         adapter.queueDirectFrequency(hz, null);
       } else if (linkMode === 'demo') {
         freq = hz;
@@ -402,11 +435,12 @@
         : 'S9 +' + Math.round(v + 73);
       $('fdgrssi').textContent = '−' + Math.round(-v) + ' dBm';
       $('fdgsnr').textContent = Math.max(0, Math.round(v + 103)) + ' dB';
-    } else {
-      $('sigSrc').textContent = linkMode === 'connected' ? 'RF SIGNAL · RT-950 PRO' : 'RF SIGNAL · SIN DATOS';
-      $('rssiLbl').textContent = 'RSSI';
-      $('snrLbl').textContent = 'SNR';
-      if (!realReading.valid || linkMode !== 'connected') {
+    } else if (linkMode === 'sim' || linkMode === 'connected') {
+      const isSim = linkMode === 'sim';
+      $('sigSrc').textContent = isSim ? 'RF SIGNAL · SIM BLE' : 'RF SIGNAL · RT-950 PRO';
+      $('rssiLbl').textContent = isSim ? 'RSSI (SIM)' : 'RSSI';
+      $('snrLbl').textContent = isSim ? 'SNR (SIM)' : 'SNR';
+      if (!realReading.valid) {
         $('fdglevel').textContent = '—';
         $('fdgrssi').textContent = '—';
         $('fdgsnr').textContent = '—';
@@ -419,13 +453,19 @@
           ? Math.round(realReading.snrDb) + ' dB'
           : '—';
       }
+    } else {
+      $('sigSrc').textContent = 'RF SIGNAL · SIN DATOS';
+      $('rssiLbl').textContent = 'RSSI';
+      $('snrLbl').textContent = 'SNR';
+      $('fdglevel').textContent = '—';
+      $('fdgrssi').textContent = '—';
+      $('fdgsnr').textContent = '—';
     }
   }
 
   function animate(ts) {
     const dt = lastAnimTs ? Math.min(0.1, Math.max(0.001, (ts - lastAnimTs) / 1000)) : (1 / 60);
     lastAnimTs = ts;
-    // Ataque rápido (~65 ms) y caída suave (~180 ms) independientes de 60/120 Hz
     const tau = targetDb > currentDb ? 0.065 : 0.18;
     const alpha = 1 - Math.exp(-dt / tau);
     currentDb += (targetDb - currentDb) * alpha;
@@ -480,28 +520,34 @@
   $('tabTune').onclick = $('back').onclick = () => view(false);
   $('tabRx').onclick = $('listen').onclick = () => view(true);
 
-  // ---- Gestión de enlace BLE / Simulador Ferrite / Modo DEMO ----
+  // ---- Gestión de enlace DEMO / SIM BLE / BLE REAL ----
   function updateLinkUi(state, infoText) {
     const pill = $('linkPill');
     const demoBtns = $('demoButtons');
+    const footLeft = $('footLeft');
     $('pinForm').hidden = state !== 'pin';
+
     if (state === 'demo') {
       linkMode = 'demo';
       activeCaps = null;
       pendingControl = null;
       pill.dataset.s = 'demo';
       pill.textContent = '● DEMO';
+      if (footLeft) footLeft.textContent = 'RT-950 PRO · DEMO';
       demoBtns.hidden = false;
       $('btnDemo').classList.add('active');
       $('btnConnect').classList.remove('active');
       $('btnSim').classList.remove('active');
-      $('linkInfo').textContent = infoText || 'Modo DEMO: sin radio conectada. Los valores de señal son simulados.';
+      $('linkInfo').textContent = infoText || 'Modo DEMO: sin radio conectada. Los valores de señal son locales de ejemplo.';
+      showSyncBanner('ok', '');
       stopDemoSignal();
+      if (window.FicoSections) window.FicoSections.onLinkModeChanged('demo');
     } else if (state === 'connecting' || state === 'pin') {
       stopDemoSignal();
       linkMode = 'connecting';
       pill.dataset.s = 'connecting';
       pill.textContent = state === 'pin' ? '● PIN BLE' : '● CONECTANDO';
+      if (footLeft) footLeft.textContent = 'RT-950 PRO · CONECTANDO';
       demoBtns.hidden = true;
       $('linkInfo').textContent = infoText || 'Negociando enlace Ferrite…';
       if (state === 'pin') {
@@ -512,29 +558,45 @@
       }
       realReading = { valid: false, sText: '—', rssiDbm: null, snrDb: null };
       moveMeter(-127);
+    } else if (state === 'sim') {
+      stopDemoSignal();
+      linkMode = 'sim';
+      pill.dataset.s = 'sim';
+      pill.textContent = '● SIM BLE';
+      if (footLeft) footLeft.textContent = 'RT-950 PRO · SIM BLE';
+      demoBtns.hidden = true;
+      $('btnSim').classList.add('active');
+      $('btnConnect').classList.remove('active');
+      $('btnDemo').classList.remove('active');
+      $('linkInfo').textContent = infoText || 'SIMULADOR BLE local (protocolo COBS+CRC16 real) · RX ONLY.';
+      if (window.FicoSections) window.FicoSections.onLinkModeChanged('sim');
     } else if (state === 'connected') {
       stopDemoSignal();
       linkMode = 'connected';
       pill.dataset.s = 'connected';
-      pill.textContent = '● FERRITE';
+      pill.textContent = '● BLE REAL';
+      if (footLeft) footLeft.textContent = 'RT-950 PRO · BLE REAL';
       demoBtns.hidden = true;
+      $('btnConnect').classList.add('active');
+      $('btnSim').classList.remove('active');
       $('btnDemo').classList.remove('active');
-      $('linkInfo').textContent = infoText || 'Conectado a RT-950 PRO · RX ONLY.';
-      if (window.FicoSections) window.FicoSections.refreshActiveModule();
+      $('linkInfo').textContent = infoText || 'BLE REAL conectado a RT-950 PRO · RX ONLY.';
+      if (window.FicoSections) window.FicoSections.onLinkModeChanged('connected');
     } else {
-      // disconnected: conserva último estado del dial sin resetearlo (§3.5)
       stopDemoSignal();
       linkMode = 'disconnected';
       pendingControl = null;
       pill.dataset.s = 'disconnected';
       pill.textContent = '● SIN RADIO';
+      if (footLeft) footLeft.textContent = 'RT-950 PRO · SIN RADIO';
       demoBtns.hidden = true;
       $('btnConnect').classList.remove('active');
       $('btnSim').classList.remove('active');
       $('btnDemo').classList.remove('active');
-      $('linkInfo').textContent = infoText || 'Desconectado. El dial conserva el último estado conocido.';
+      $('linkInfo').textContent = infoText || 'Desconectado. El dial y las vistas conservan el último estado conocido.';
       realReading = { valid: false, sText: '—', rssiDbm: null, snrDb: null };
       moveMeter(-127);
+      if (window.FicoSections) window.FicoSections.onLinkModeChanged('disconnected');
     }
     draw();
     renderMeter(currentDb);
@@ -548,8 +610,13 @@
 
   if (adapter) {
     adapter.onConnection = (st, msg) => updateLinkUi(st, msg);
+    adapter.onSyncStatus = (kind, text) => {
+      const retryFn = (kind === 'error' || kind === 'warn') && window.FicoSections
+        ? () => window.FicoSections.retryCurrentSync()
+        : null;
+      showSyncBanner(kind, text, retryFn);
+    };
     adapter.onState = (st) => {
-      // Mientras el dedo gira el dial o drenan pasos KNOB en vuelo, no provocar rebote hacia atrás en la frecuencia local
       const activelyTurning = pointer !== null || adapter.hasPendingTune();
       if (!activelyTurning) {
         freq = st.freqHz;
@@ -607,21 +674,23 @@
     };
   }
 
-  // Registro discreto de Service Worker offline (cuando se sirve por HTTP/HTTPS)
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
 
   draw();
   renderMeter(-127);
+  if ($('footLeft')) $('footLeft').textContent = 'RT-950 PRO · DEMO';
 
-  // Exponer puente limpio para sections.js (Zonas -> abrir canal HF, acceso a adapter compartido)
   window.FicoApp = {
     adapter,
+    isLiveLink,
+    getLinkMode: () => linkMode,
+    showSyncBanner,
     tuneDirectFromExternal(hz, m) {
-      if (linkMode === 'connected' && adapter) {
+      if (isLiveLink() && adapter) {
         adapter.queueDirectFrequency(hz, m || null);
-      } else {
+      } else if (linkMode === 'demo') {
         freq = hz;
         if (m) mode = m;
         draw();
@@ -632,6 +701,11 @@
   if (location.hash === '#recepcion') view(true);
   const params = new URLSearchParams(location.search);
   if (params.has('sim') && adapter) {
-    adapter.connect('sim', { pin: params.get('pin') || null }).catch(() => {});
+    const startScreen = params.get('start') || 'Home';
+    adapter.connect('sim', {
+      pin: params.get('pin') || null,
+      startScreen,
+      locked: params.get('locked') === '1',
+    }).catch(() => {});
   }
 })();

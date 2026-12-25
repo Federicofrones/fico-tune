@@ -1,5 +1,9 @@
-/* FICO TUNE — Suite Completa Ferrite / FICO 0.9.8 (Menú + 8 Secciones Funcionales)
- * Reutiliza la misma conexión BLE de FicoApp y mantiene DEMO / SIM FERRITE / BLE REAL sincronizados.
+/* FICO TUNE — Suite Completa Ferrite / FICO 0.9.8 (Sincronización Bidireccional Confirmada de 9 Secciones)
+ * - Al entrar a cualquier sección desde el celular en SIM o BLE REAL, navega automáticamente la pantalla física de la radio
+ *   usando rutas verificadas contra `nav.rs`, confirma el `screen.id` resultante y avisa si falla o vence el tiempo.
+ * - Al cambiar de pantalla con botones físicos en la radio, la app sigue automáticamente la pantalla sin enviar ecos ni bucles.
+ * - Diferenciación estricta DEMO / SIM BLE / BLE REAL.
+ * - Solo recepción (RX ONLY): sin transmisión APRS ni PTT.
  */
 (() => {
   'use strict';
@@ -7,16 +11,80 @@
   const FL = window.FerriteLink;
   const $ = (id) => document.getElementById(id);
 
+  // Rutas verificadas contra `ferrite/crates/ferrite-app/src/screens/nav.rs` (MENU0) y `uistate.rs` (`id(Screen)`)
   const MODULES = {
-    hf:    { el: 'secHf',    title: 'HF · ONDA CORTA',     sub: 'SI4732 / VFO ANALÓGICO',      mask: FL.SUB.UI },
-    slots: { el: 'secSlots', title: 'SLOTS A · B · C',     sub: 'VHF · UHF · AÉREA · FM',      mask: FL.SUB.STATE },
-    zones: { el: 'secZones', title: 'ZONAS Y CANALES',     sub: 'MEMORIAS RT-950 PRO',         mask: FL.SUB.STATE },
-    sats:  { el: 'secSats',  title: 'SATÉLITES',           sub: 'DOPPLER · TRANSPONDEDORES',   mask: FL.SUB.UI },
-    aprs:  { el: 'secAprs',  title: 'APRS · PAQUETES',     sub: 'ESTACIONES · MENSAJES',       mask: FL.SUB.HEARD | FL.SUB.MSGS },
-    gps:   { el: 'secGps',   title: 'GPS · RELOJ · WP',    sub: 'POSICIÓN · MAIDENHEAD',       mask: FL.SUB.STATE },
-    tools: { el: 'secTools', title: 'HERRAMIENTAS',        sub: 'SCOPE · CONTADOR · ESCÁNER',  mask: FL.SUB.UI },
-    log:   { el: 'secLog',   title: 'REGISTRO DE EVENTOS', sub: 'APRS · DTMF · SAME · GPS',    mask: FL.SUB.LOG },
-    sys:   { el: 'secSys',   title: 'SISTEMA Y RADIO',     sub: 'FICO SYSTEM INFO · SEGURIDAD', mask: FL.SUB.STATE },
+    hf: {
+      el: 'secHf', title: 'HF · ONDA CORTA', sub: 'SI4732 / VFO ANALÓGICO',
+      mask: FL.SUB.UI | FL.SUB.STATE,
+      nav: { keys: ['MENU', '0', '3', '3'], fallbackKeys: null, expectedScreens: ['Hf'], label: 'HF' },
+    },
+    slots: {
+      el: 'secSlots', title: 'SLOTS A · B · C', sub: 'VHF · UHF · AÉREA · FM',
+      mask: FL.SUB.UI | FL.SUB.STATE,
+      nav: { keys: [], fallbackKeys: null, expectedScreens: ['Home'], label: 'Inicio (Slots A·B·C)' },
+    },
+    zones: {
+      el: 'secZones', title: 'ZONAS Y CANALES', sub: 'MEMORIAS RT-950 PRO',
+      mask: FL.SUB.UI | FL.SUB.STATE,
+      nav: { keys: ['MENU', '0', '2', '3'], fallbackKeys: null, expectedScreens: ['Zones', 'Browse'], label: 'Zonas' },
+    },
+    sats: {
+      el: 'secSats', title: 'SATÉLITES', sub: 'DOPPLER · TRANSPONDEDORES',
+      mask: FL.SUB.UI | FL.SUB.STATE,
+      nav: { keys: ['MENU', '0', '3', '6'], fallbackKeys: null, expectedScreens: ['SatList', 'SatPass', 'SatPoint', 'SatAlarm', 'SatOptions'], label: 'Satélites' },
+    },
+    aprs: {
+      el: 'secAprs', title: 'APRS · SOLO RX', sub: 'ESTACIONES · MENSAJES',
+      mask: FL.SUB.UI | FL.SUB.STATE | FL.SUB.HEARD | FL.SUB.MSGS,
+      nav: { keys: ['MENU', '0', '5', '1'], fallbackKeys: null, expectedScreens: ['Aprs', 'AprsSent', 'Msgs', 'QuickMsgs', 'Contacts'], label: 'APRS' },
+    },
+    gps: {
+      el: 'secGps', title: 'GPS · RELOJ · WP', sub: 'POSICIÓN · MAIDENHEAD',
+      mask: FL.SUB.UI | FL.SUB.STATE,
+      nav: { keys: ['MENU', '0', '6', '2'], fallbackKeys: null, expectedScreens: ['Gps', 'PosEntry'], label: 'GPS' },
+    },
+    tools: {
+      el: 'secTools', title: 'HERRAMIENTAS', sub: 'SCOPE · CONTADOR · ESCÁNER',
+      mask: FL.SUB.UI | FL.SUB.STATE,
+      nav: { keys: ['MENU', '0', '3', '8'], fallbackKeys: null, expectedScreens: ['Favorites', 'Scope', 'Counter', 'ToneSearch', 'Sstv', 'RxActivity', 'Scan', 'ScanLists'], label: 'Herramientas' },
+    },
+    log: {
+      el: 'secLog', title: 'REGISTRO DE EVENTOS', sub: 'APRS · DTMF · SAME · GPS',
+      mask: FL.SUB.UI | FL.SUB.STATE | FL.SUB.LOG,
+      nav: { keys: ['MENU', '0', '4', '1'], fallbackKeys: null, expectedScreens: ['Log'], label: 'Eventos' },
+    },
+    sys: {
+      el: 'secSys', title: 'SISTEMA Y RADIO', sub: 'FICO SYSTEM INFO · RX ONLY',
+      mask: FL.SUB.UI | FL.SUB.STATE,
+      nav: { keys: ['MENU', '0', '9', '9', '5'], fallbackKeys: ['MENU', '0', '9', '8'], expectedScreens: ['Info', 'Status', 'Link'], label: 'Sistema' },
+    },
+  };
+
+  // Herramientas individuales con su ruta y pantalla confirmada exacta
+  const TOOL_SPECS = {
+    scope:   { keys: ['MENU', '0', '3', '1', '6'], expectedScreens: ['Scope'], label: 'Espectro (Band Scope)' },
+    counter: { keys: ['MENU', '0', '3', '2'],      expectedScreens: ['Counter'], label: 'Contador de Frecuencia' },
+    tone:    { keys: ['MENU', '0', '3', '5'],      expectedScreens: ['ToneSearch'], label: 'Buscador de Tonos' },
+    sstv:    { keys: ['MENU', '0', '3', '7'],      expectedScreens: ['Sstv'], label: 'SSTV' },
+    rxlog:   { keys: ['MENU', '0', '3', '9'],      expectedScreens: ['RxActivity'], label: 'Log RX FICO' },
+    favs:    { keys: ['MENU', '0', '3', '8'],      expectedScreens: ['Favorites'], label: 'Favoritos' },
+  };
+
+  // Mapeo pantalla física de la radio -> sección en el celular (solo pantallas estables, nunca menús transitorios)
+  const SCREEN_TO_MOD = {
+    Hf: 'hf',
+    Home: 'slots',
+    Zones: 'zones', Browse: 'zones',
+    SatList: 'sats', SatPass: 'sats', SatPoint: 'sats', SatAlarm: 'sats', SatOptions: 'sats',
+    Aprs: 'aprs', AprsSent: 'aprs', Msgs: 'aprs', QuickMsgs: 'aprs', Contacts: 'aprs',
+    Gps: 'gps', PosEntry: 'gps',
+    Favorites: 'tools', Scope: 'tools', Counter: 'tools', ToneSearch: 'tools', Sstv: 'tools', RxActivity: 'tools', Scan: 'tools', ScanLists: 'tools',
+    Log: 'log',
+    Info: 'sys', Status: 'sys', Link: 'sys',
+  };
+
+  const SCREEN_TO_TOOL = {
+    Scope: 'scope', Counter: 'counter', ToneSearch: 'tone', Sstv: 'sstv', RxActivity: 'rxlog', Favorites: 'favs',
   };
 
   let activeMod = 'hf';
@@ -24,8 +92,13 @@
   let targetZoneSlot = 0;
   let activeZoneFilter = 'ALL';
   let activeLogFilter = 'ALL';
+  let aprsSubTab = 'heard';
 
-  // Estado local (se alimenta de BLE real/Sim o de ejemplos claros en DEMO)
+  // Control anti-duplicados de selección y reintentos
+  let inFlightMod = null;
+  let modLoadSeq = 0;
+  let lastFailedRetry = null;
+
   const store = {
     radioState: null,
     zones: [],
@@ -38,7 +111,9 @@
     msgs: [],
     log: [],
     sysDiag: null,
+    clock: null,
     lastUi: null,
+    loaded: { zones: false, sats: false, aprs: false, gps: false, tools: false, log: false, sys: false },
   };
 
   const DEMO_DATA = {
@@ -106,9 +181,10 @@
 
   function getApp() { return window.FicoApp; }
   function getAdapter() { return getApp() ? getApp().adapter : null; }
+  function getLinkMode() { return getApp() ? getApp().getLinkMode() : 'demo'; }
+  function isDemo() { return getLinkMode() === 'demo'; }
   function isConnected() { const a = getAdapter(); return !!(a && a.connected); }
 
-  // ---- Menú principal y cambio de sección ----
   function toggleMenu(force) {
     const menu = $('moduleMenu');
     const open = typeof force === 'boolean' ? force : menu.hidden;
@@ -119,69 +195,132 @@
 
   $('btnMenu').onclick = () => toggleMenu();
 
-  async function selectModule(modId, autoLoad = true) {
-    if (!MODULES[modId]) return;
+  function applyModuleDom(modId) {
     activeMod = modId;
-    toggleMenu(false);
-    Object.entries(MODULES).forEach(([k, m]) => {
-      $(m.el).hidden = k !== modId;
-    });
+    Object.entries(MODULES).forEach(([k, m]) => { $(m.el).hidden = k !== modId; });
     $('moduleMenu').querySelectorAll('button').forEach((b) => b.classList.toggle('active', b.dataset.mod === modId));
     $('modTitle').textContent = MODULES[modId].title;
     $('modSub').textContent = MODULES[modId].sub;
-    window.scrollTo(0, 0);
+  }
 
-    const ad = getAdapter();
-    renderActiveModule();
-    if (ad && ad.connected) {
-      ad.setSubscriptionMask(MODULES[modId].mask).catch(() => {});
-      if (autoLoad) await refreshActiveModule();
+  function screenMatchesMod(screenId, modId) {
+    if (!screenId || !MODULES[modId]) return false;
+    return MODULES[modId].nav.expectedScreens.includes(screenId);
+  }
+
+  function navSpecForMod(modId) {
+    if (modId === 'aprs' && aprsSubTab === 'msgs') {
+      return { keys: ['MENU', '0', '5', '2'], fallbackKeys: null, expectedScreens: ['Msgs', 'QuickMsgs'], label: 'Mensajes APRS' };
     }
+    return MODULES[modId].nav;
+  }
+
+  /** Cambia de sección.
+   * - source === 'user': en SIM o BLE REAL navega automáticamente la pantalla física de la radio y confirma el resultado.
+   * - source === 'radio': actualiza el celular pasivamente para seguir un botón físico de la radio sin devolver teclas ni bucles.
+   */
+  async function selectModule(modId, opts = {}) {
+    if (!MODULES[modId]) return;
+    const { source = 'user', forceNav = false, skipScroll = false } = typeof opts === 'boolean'
+      ? { source: 'user', forceNav: opts }
+      : opts;
+
+    toggleMenu(false);
+    const ad = getAdapter();
+
+    // Evitar órdenes duplicadas si el usuario toca la misma sección que ya se está sincronizando
+    if (source === 'user' && !forceNav && inFlightMod === modId && ad && ad.isNavigating()) {
+      return;
+    }
+
+    const prevMod = activeMod;
+    applyModuleDom(modId);
+    if (!skipScroll && prevMod !== modId) window.scrollTo(0, 0);
+    renderActiveModule();
+
+    if (!isConnected() || !ad) return;
+
+    // Mantener suscripciones adecuadas al módulo (siempre incluye UI | STATE dentro de setSubscriptionMask)
+    ad.setSubscriptionMask(MODULES[modId].mask).catch(() => {});
+
+    const seq = ++modLoadSeq;
+
+    if (source === 'user') {
+      const curScr = ad.lastUi?.screen?.id || '';
+      const alreadySynced = !forceNav && screenMatchesMod(curScr, modId) && (
+        modId !== 'aprs' || (aprsSubTab === 'msgs' ? curScr === 'Msgs' : curScr === 'Aprs')
+      );
+
+      if (!alreadySynced) {
+        inFlightMod = modId;
+        const spec = navSpecForMod(modId);
+        lastFailedRetry = () => selectModule(modId, { source: 'user', forceNav: true });
+        const res = await ad.navigateTo(spec);
+        if (inFlightMod === modId) inFlightMod = null;
+        if (res.superseded || seq !== modLoadSeq) return;
+        if (res.ok) lastFailedRetry = null;
+        // Aunque falle la navegación de pantalla, seguimos leyendo datos por protocolo si el enlace sigue vivo
+      } else {
+        lastFailedRetry = null;
+        if (getApp()) getApp().showSyncBanner('ok', `Sincronizado · ${MODULES[modId].nav.label}`);
+      }
+    }
+
+    if (seq !== modLoadSeq || !isConnected()) return;
+    await loadModuleData(modId, seq);
   }
 
   $('moduleMenu').querySelectorAll('button').forEach((b) => {
-    b.onclick = () => selectModule(b.dataset.mod);
+    b.onclick = () => selectModule(b.dataset.mod, { source: 'user' });
   });
 
-  async function refreshActiveModule() {
+  async function loadModuleData(modId = activeMod, seq = ++modLoadSeq) {
     if (!isConnected()) { renderActiveModule(); return; }
     const ad = getAdapter();
     try {
-      if (activeMod === 'hf') {
-        if (!store.lastUi || !store.lastUi.screen || store.lastUi.screen.id !== 'Hf') {
-          await ad.openMenuPath(['MENU', '0', '3', '3']);
-        }
-      } else if (activeMod === 'slots') {
-        await ad.refreshState();
-      } else if (activeMod === 'zones') {
+      if (modId === 'slots') {
+        const st = await ad.refreshState();
+        if (st) store.radioState = st;
+      } else if (modId === 'zones') {
         const [zones, channels] = await Promise.all([ad.loadZones(), ad.loadChannels(160)]);
-        store.zones = zones; store.channels = channels;
-      } else if (activeMod === 'sats') {
+        if (seq !== modLoadSeq) return;
+        store.zones = zones; store.channels = channels; store.loaded.zones = true;
+      } else if (modId === 'sats') {
         const { sats, info } = await ad.loadSatellites();
-        store.sats = sats; store.satInfo = info;
-      } else if (activeMod === 'aprs') {
+        if (seq !== modLoadSeq) return;
+        store.sats = sats; store.satInfo = info; store.loaded.sats = true;
+      } else if (modId === 'aprs') {
         const { heard, msgs } = await ad.loadAprs();
-        store.heard = heard; store.msgs = msgs;
-      } else if (activeMod === 'gps') {
+        if (seq !== modLoadSeq) return;
+        store.heard = heard; store.msgs = msgs; store.loaded.aprs = true;
+      } else if (modId === 'gps') {
         const [st, clk, wps] = await Promise.all([
           ad.refreshState(),
           ad.readClock().catch(() => null),
           ad.loadWaypoints().catch(() => []),
         ]);
+        if (seq !== modLoadSeq) return;
         if (st) store.radioState = st;
-        store.clock = clk;
-        store.waypoints = wps;
-      } else if (activeMod === 'tools') {
-        store.presets = await ad.loadPresets().catch(() => []);
-      } else if (activeMod === 'log') {
-        store.log = await ad.loadLog(35);
-      } else if (activeMod === 'sys') {
-        store.sysDiag = await ad.loadSystemDiagnostics();
+        store.clock = clk; store.waypoints = wps; store.loaded.gps = true;
+      } else if (modId === 'tools') {
+        const presets = await ad.loadPresets().catch(() => []);
+        if (seq !== modLoadSeq) return;
+        store.presets = presets; store.loaded.tools = true;
+      } else if (modId === 'log') {
+        const log = await ad.loadLog(35);
+        if (seq !== modLoadSeq) return;
+        store.log = log; store.loaded.log = true;
+      } else if (modId === 'sys') {
+        const diag = await ad.loadSystemDiagnostics();
+        if (seq !== modLoadSeq) return;
+        store.sysDiag = diag; store.loaded.sys = true;
       }
     } catch (err) {
-      console.warn('Error cargando módulo', activeMod, err);
+      if (isConnected() && getApp()) {
+        getApp().showSyncBanner('warn', `Lectura parcial en ${MODULES[modId]?.nav.label || modId}: ${err.message}`, () => loadModuleData(modId));
+      }
     }
-    renderActiveModule();
+    if (seq === modLoadSeq) renderActiveModule();
   }
 
   function renderActiveModule() {
@@ -195,12 +334,57 @@
     else if (activeMod === 'sys') renderSys();
   }
 
+  // ---- Al conectar en SIM o BLE REAL, alinear pasivamente el celular a la pantalla real actual de la radio ----
+  function onLinkModeChanged(mode) {
+    if (mode === 'demo') {
+      lastFailedRetry = null;
+      inFlightMod = null;
+      renderActiveModule();
+      return;
+    }
+    if (mode === 'sim' || mode === 'connected') {
+      const ad = getAdapter();
+      const ui = ad?.lastUi;
+      if (ui) store.lastUi = ui;
+      if (ad?.lastRadioState) store.radioState = ad.lastRadioState;
+      const scrId = ui?.screen?.id || '';
+      const mapped = SCREEN_TO_MOD[scrId];
+      if (mapped) {
+        if (mapped === 'aprs') setAprsSubTabUi(scrId === 'Msgs' ? 'msgs' : 'heard');
+        selectModule(mapped, { source: 'radio', skipScroll: true });
+        if (getApp()) getApp().showSyncBanner('ok', `Sincronizado con pantalla actual · ${ui.screen?.name || scrId}`);
+      } else {
+        renderActiveModule();
+        if (scrId && getApp()) {
+          getApp().showSyncBanner('warn', `Radio en "${scrId}". Elige una sección en MENÚ para sincronizar.`);
+        }
+      }
+      return;
+    }
+    // disconnected: conservar últimos datos conocidos sin volver a DEMO_DATA
+    inFlightMod = null;
+    renderActiveModule();
+  }
+
+  function retryCurrentSync() {
+    if (!isConnected()) return;
+    if (lastFailedRetry) lastFailedRetry();
+    else selectModule(activeMod, { source: 'user', forceNav: true });
+  }
+
   // ---- 2. RENDER & CONTROLES SLOTS A·B·C ----
-  function currentState() { return isConnected() && store.radioState ? store.radioState : DEMO_DATA.radioState; }
+  function currentState() {
+    if (isDemo()) return DEMO_DATA.radioState;
+    return store.radioState;
+  }
 
   function renderSlots() {
     const st = currentState();
     const wrap = $('slotCards');
+    if (!st) {
+      wrap.innerHTML = '<div class="empty">Sin estado de slots todavía. Conecta la radio o pulsa ACTUALIZAR SLOTS.</div>';
+      return;
+    }
     wrap.innerHTML = st.slots.map((s) => {
       const active = s.index === selSlot;
       const pct = s.signalDbm !== null ? Math.max(4, Math.min(100, Math.round((s.signalDbm + 127) * 100 / 80))) : 0;
@@ -233,7 +417,7 @@
   $('secSlots').querySelectorAll('[data-slop]').forEach((b) => {
     b.onclick = async () => {
       const op = b.dataset.slop, v = +b.dataset.v;
-      if (!isConnected()) {
+      if (isDemo()) {
         const s = DEMO_DATA.radioState.slots[selSlot];
         if (op === 'step') s.freqHz = Math.max(64000000, s.freqHz + v * 12500);
         else if (op === 'group') s.freqHz = Math.max(64000000, s.freqHz + v * 1000000);
@@ -244,16 +428,21 @@
         renderSlots();
         return;
       }
+      if (!isConnected()) return;
       const ad = getAdapter();
-      if (op === 'step') await ad.tuneSlot(selSlot, FL.TUNE_OP.STEP, v);
-      else if (op === 'group') await ad.tuneSlot(selSlot, FL.TUNE_OP.GROUP, v);
-      else if (op === 'mode') await ad.setSlot(selSlot, { modeId: v });
-      else if (op === 'active') await ad.setSlot(selSlot, { active: true });
-      else if (op === 'scan') {
-        const cur = currentState().slots[selSlot];
-        await ad.tuneSlot(selSlot, FL.TUNE_OP.SCAN, cur && cur.scanning ? 0 : 1);
-      } else if (op === 'quiet') await ad.tuneSlot(selSlot, FL.TUNE_OP.QUIET, v);
-      renderSlots();
+      try {
+        if (op === 'step') await ad.tuneSlot(selSlot, FL.TUNE_OP.STEP, v);
+        else if (op === 'group') await ad.tuneSlot(selSlot, FL.TUNE_OP.GROUP, v);
+        else if (op === 'mode') await ad.setSlot(selSlot, { modeId: v });
+        else if (op === 'active') await ad.setSlot(selSlot, { active: true });
+        else if (op === 'scan') {
+          const cur = currentState()?.slots?.[selSlot];
+          await ad.tuneSlot(selSlot, FL.TUNE_OP.SCAN, cur && cur.scanning ? 0 : 1);
+        } else if (op === 'quiet') await ad.tuneSlot(selSlot, FL.TUNE_OP.QUIET, v);
+        renderSlots();
+      } catch (err) {
+        if (getApp()) getApp().showSyncBanner('error', `Error en Slot ${'ABC'[selSlot]}: ${err.message}`);
+      }
     };
   });
 
@@ -265,20 +454,25 @@
     $('slotFreqInput').classList.remove('bad');
     const hz = Math.round(mhz * 1e6);
     $('slotFreqInput').value = '';
-    if (!isConnected()) {
+    if (isDemo()) {
       const s = DEMO_DATA.radioState.slots[selSlot];
       s.onChannel = false; s.freqHz = hz; s.name = 'VFO';
       renderSlots(); return;
     }
-    await getAdapter().setSlot(selSlot, { vfo: true, freqHz: hz, active: true });
-    renderSlots();
+    if (!isConnected()) return;
+    try {
+      await getAdapter().setSlot(selSlot, { vfo: true, freqHz: hz, active: true });
+      renderSlots();
+    } catch (err) {
+      if (getApp()) getApp().showSyncBanner('error', `No se pudo sintonizar Slot ${'ABC'[selSlot]}: ${err.message}`);
+    }
   };
-  $('btnRefreshSlots').onclick = () => refreshActiveModule();
+  $('btnRefreshSlots').onclick = () => selectModule('slots', { source: 'user', forceNav: true });
 
   // ---- 3. ZONAS Y CANALES ----
   function renderZones() {
-    const zones = isConnected() ? store.zones : DEMO_DATA.zones;
-    const channels = isConnected() ? store.channels : DEMO_DATA.channels;
+    const zones = isDemo() ? DEMO_DATA.zones : store.zones;
+    const channels = isDemo() ? DEMO_DATA.channels : store.channels;
     $('zoneCount').textContent = `${zones.length} ZONAS · ${channels.length} CH`;
 
     const chips = $('zoneChips');
@@ -297,7 +491,7 @@
 
     const list = $('chanList');
     if (!filtered.length) {
-      list.innerHTML = '<div class="empty">Sin canales en este filtro. Pulsa LEER RADIO para cargarlos.</div>';
+      list.innerHTML = `<div class="empty">${isConnected() ? 'Sin canales en este filtro. Pulsa LEER RADIO para recargar.' : 'Sin datos de canales. Conecta la radio y pulsa LEER RADIO.'}</div>`;
       return;
     }
     list.innerHTML = filtered.slice(0, 80).map((c) => {
@@ -316,20 +510,24 @@
         const chNum = +b.dataset.goch, isHf = b.dataset.hf === '1';
         const fHz = +b.dataset.freq, m = b.dataset.mode;
         if (isHf) {
-          await selectModule('hf', false);
+          await selectModule('hf', { source: 'user' });
           getApp().tuneDirectFromExternal(fHz, m);
           return;
         }
         if (isConnected()) {
-          await getAdapter().tuneSlot(targetZoneSlot, FL.TUNE_OP.CHANNEL, chNum);
-          selSlot = targetZoneSlot;
-          await selectModule('slots', true);
-        } else {
+          try {
+            await getAdapter().tuneSlot(targetZoneSlot, FL.TUNE_OP.CHANNEL, chNum);
+            selSlot = targetZoneSlot;
+            await selectModule('slots', { source: 'user' });
+          } catch (err) {
+            if (getApp()) getApp().showSyncBanner('error', `Error al abrir canal #${chNum + 1}: ${err.message}`);
+          }
+        } else if (isDemo()) {
           const s = DEMO_DATA.radioState.slots[targetZoneSlot];
           s.onChannel = true; s.channel = chNum; s.freqHz = fHz; s.mode = m;
           s.name = channels.find((x) => x.num === chNum)?.name || '';
           selSlot = targetZoneSlot;
-          selectModule('slots', false);
+          selectModule('slots', { source: 'user' });
         }
       };
     });
@@ -343,40 +541,51 @@
   });
   $('zoneSearch').oninput = () => renderZones();
   $('btnZoneClear').onclick = () => { $('zoneSearch').value = ''; renderZones(); };
-  $('btnReloadZones').onclick = () => refreshActiveModule();
+  $('btnReloadZones').onclick = () => selectModule('zones', { source: 'user', forceNav: true });
 
   // ---- 4. SATÉLITES ----
   function renderSats() {
     const ui = store.lastUi;
-    const sats = isConnected() ? store.sats : DEMO_DATA.sats;
-    if (ui && ui.pass) {
+    const sats = isDemo() ? DEMO_DATA.sats : store.sats;
+    const onSatScreen = ui && ui.screen && MODULES.sats.nav.expectedScreens.includes(ui.screen.id);
+
+    if (onSatScreen && ui.pass) {
       $('satScrTitle').textContent = `PASE ACTIVO · ${ui.pass.name}`;
       $('satStateBadge').textContent = ui.pass.up_now ? 'SOBRE HORIZONTE' : `MAX ${ui.pass.max || 0}°`;
       $('satMainReadout').textContent = `DN ${ui.pass.down} MHz`;
       $('satSubLeft').textContent = `UP ${ui.pass.up} MHz`;
       $('satSubRight').textContent = `TONO ${ui.pass.tone} · TRIM ${ui.pass.trim || 0} Hz`;
-    } else if (ui && ui.sat) {
+    } else if (onSatScreen && ui.sat) {
       $('satScrTitle').textContent = `SATÉLITES · ${String(ui.sat.state || '').toUpperCase()}`;
       $('satStateBadge').textContent = `${ui.sat.passes || 0} PASES`;
-      $('satMainReadout').textContent = ui.sat.state === 'no-clock' ? 'FALTA RELOJ UTC' : ui.sat.state === 'no-position' ? 'FALTA POSICIÓN GPS' : `${ui.sat.passes || 0} PASES LISTOS`;
+      $('satMainReadout').textContent = ui.sat.state === 'no-clock' ? 'FALTA RELOJ UTC'
+        : ui.sat.state === 'no-position' ? 'FALTA POSICIÓN GPS'
+        : `${ui.sat.passes || 0} PASES LISTOS`;
       $('satSubLeft').textContent = `ALARMA ${ui.sat.alarm || 0} min`;
       $('satSubRight').textContent = `CALC ${ui.sat.done || 0}/${ui.sat.all || 0}`;
-    } else {
+    } else if (isDemo()) {
       $('satScrTitle').textContent = 'SATÉLITES · MENU 0 3 6';
-      $('satStateBadge').textContent = isConnected() ? 'LISTO' : 'DEMO';
-      $('satMainReadout').textContent = 'PULSA ABRIR SAT';
+      $('satStateBadge').textContent = 'DEMO';
+      $('satMainReadout').textContent = 'MODO DEMO LOCAL';
       $('satSubLeft').textContent = 'DOPPLER EN VIVO';
-      $('satSubRight').textContent = 'SINCRONIZA RELOJ EN GPS';
+      $('satSubRight').textContent = 'CONECTA BLE REAL O SIM';
+    } else {
+      $('satScrTitle').textContent = `SATÉLITES · RADIO EN ${ui?.screen?.id || '—'}`;
+      const satBusy = isConnected() && getAdapter()?.isNavigating();
+      $('satStateBadge').textContent = !isConnected() ? 'DESCONECTADO' : (satBusy ? 'SINCRONIZANDO' : 'DESINCRON.');
+      $('satMainReadout').textContent = isConnected() ? 'PULSA RESINCRON.' : 'SIN CONEXIÓN BLE';
+      $('satSubLeft').textContent = 'RUTA MENU 0 3 6';
+      $('satSubRight').textContent = 'VERIFICA PANTALLA RADIO';
     }
 
     const passWrap = $('satPassList');
-    if (ui && ui.screen && ui.screen.id === 'SatList' && ui.rows.length) {
+    if (onSatScreen && ui.rows && ui.rows.length) {
       passWrap.innerHTML = ui.rows.map((r) => `<div class="iitem${r.sel ? ' sel' : ''}">
         <div class="iitem-main"><div class="iitem-title">${esc(r.name)}</div></div>
         <div class="iitem-freq" style="font-size:11px">${esc(r.value)}</div>
       </div>`).join('');
     } else {
-      passWrap.innerHTML = '<div class="empty">Pulsa ABRIR SAT para ver los pases calculados en tiempo real por la radio.</div>';
+      passWrap.innerHTML = `<div class="empty">${isDemo() ? 'En BLE real o SIM, al entrar en Satélites la radio abre MENU 0 3 6 y lista aquí los pases en vivo.' : 'Sin lista de pases activa en la pantalla de la radio.'}</div>`;
     }
 
     $('satMeta').textContent = store.satInfo && store.satInfo.declDeg !== null ? `· DECL ${store.satInfo.declDeg.toFixed(1)}°` : '';
@@ -390,31 +599,52 @@
     }).join('') : '<div class="empty">Sin satélites cargados en la radio (usa Ferrite Console para cargar TLEs).</div>';
   }
 
-  $('btnOpenSat').onclick = async () => { if (isConnected()) { await getAdapter().openMenuPath(['MENU', '0', '3', '6']); renderSats(); } };
-  $('btnReloadSats').onclick = () => refreshActiveModule();
+  $('btnOpenSat').onclick = () => selectModule('sats', { source: 'user', forceNav: true });
+  $('btnReloadSats').onclick = () => loadModuleData('sats');
   $('secSats').querySelectorAll('[data-satkey]').forEach((b) => {
-    b.onclick = async () => { if (isConnected()) { await getAdapter().sendKey(b.dataset.satkey); renderSats(); } };
+    b.onclick = async () => {
+      if (!isConnected()) return;
+      try { await getAdapter().sendKey(b.dataset.satkey); renderSats(); } catch (err) {
+        if (getApp()) getApp().showSyncBanner('error', `Error tecla SAT: ${err.message}`);
+      }
+    };
   });
   $('secSats').querySelectorAll('[data-satknob]').forEach((b) => {
-    b.onclick = async () => { if (isConnected()) { await getAdapter().sendKnob(+b.dataset.satknob); renderSats(); } };
+    b.onclick = async () => {
+      if (!isConnected()) return;
+      try { await getAdapter().sendKnob(+b.dataset.satknob); renderSats(); } catch (err) {
+        if (getApp()) getApp().showSyncBanner('error', `Error trim SAT: ${err.message}`);
+      }
+    };
   });
 
-  // ---- 5. APRS ----
-  let aprsSubTab = 'heard';
+  // ---- 5. APRS (SOLO RECEPCIÓN) ----
+  function setAprsSubTabUi(tab) {
+    aprsSubTab = tab === 'msgs' ? 'msgs' : 'heard';
+    $('aprsTabs').querySelectorAll('button').forEach((x) => x.classList.toggle('active', x.dataset.atab === aprsSubTab));
+    $('aprsHeardPane').hidden = aprsSubTab !== 'heard';
+    $('aprsMsgsPane').hidden = aprsSubTab !== 'msgs';
+  }
+
   $('aprsTabs').querySelectorAll('button').forEach((b) => {
-    b.onclick = () => {
-      aprsSubTab = b.dataset.atab;
-      $('aprsTabs').querySelectorAll('button').forEach((x) => x.classList.toggle('active', x === b));
-      $('aprsHeardPane').hidden = aprsSubTab !== 'heard';
-      $('aprsMsgsPane').hidden = aprsSubTab !== 'msgs';
-      $('aprsTxPane').hidden = aprsSubTab !== 'tx';
+    b.onclick = async () => {
+      const next = b.dataset.atab;
+      if (next === aprsSubTab && isConnected() && screenMatchesMod(store.lastUi?.screen?.id, 'aprs')) return;
+      setAprsSubTabUi(next);
       renderAprs();
+      if (isConnected()) {
+        const spec = navSpecForMod('aprs');
+        lastFailedRetry = () => getAdapter().navigateTo(spec);
+        const res = await getAdapter().navigateTo(spec);
+        if (res.ok) lastFailedRetry = null;
+        await loadModuleData('aprs');
+      }
     };
   });
 
   function renderAprs() {
-    const heard = isConnected() ? store.heard : DEMO_DATA.heard;
-    const msgs = isConnected() ? store.msgs : DEMO_DATA.msgs;
+    const heard = isDemo() ? DEMO_DATA.heard : store.heard;
+    const msgs = isDemo() ? DEMO_DATA.msgs : store.msgs;
     $('aprsHeardList').innerHTML = heard.length ? heard.map((h) => {
       const grid = h.lat !== null ? FL.toMaidenhead(h.lat, h.lon) : '';
       return `<div class="iitem"><div class="iitem-main">
@@ -428,65 +658,36 @@
       <div class="iitem-sub">${esc(m.text)}</div>
     </div><div class="iitem-freq" style="font-size:10px">${fmtAgo(m.agoS)}</div></div>`).join('')
       : '<div class="empty">Sin mensajes APRS en memoria.</div>';
-
-    const ad = getAdapter();
-    const unlocked = !!(ad && ad.txUnlocked);
-    $('aprsTxLockNote').className = unlocked ? 'note' : 'note warn';
-    $('aprsTxLockNote').textContent = unlocked
-      ? 'APRS TX AUTORIZADO: los envíos manuales salen al aire si APRS está activo en la radio.'
-      : 'CANDADO RX-ONLY ACTIVO: desbloquéalo en SISTEMA para autorizar baliza o mensajes APRS manuales.';
-    $('btnAprsSend').disabled = !unlocked;
-    $('btnAprsBeacon').disabled = !unlocked;
   }
 
-  $('btnReloadAprs').onclick = $('btnReloadMsgs').onclick = () => refreshActiveModule();
-  $('aprsSendForm').onsubmit = async (e) => {
-    e.preventDefault();
-    const to = $('aprsTo').value.trim().toUpperCase(), txt = $('aprsText').value.trim();
-    if (!to || !txt) return;
-    $('aprsTxStatus').hidden = false;
-    if (!isConnected()) {
-      DEMO_DATA.msgs.unshift({ inbound: false, state: 'Pendiente (DEMO)', agoS: 0, peer: to, text: txt });
-      $('aprsTxStatus').textContent = `Mensaje simulado en cola hacia ${to}.`;
-      $('aprsText').value = '';
-      renderAprs(); return;
-    }
-    try {
-      await getAdapter().sendAprsMsg(to, txt);
-      $('aprsTxStatus').textContent = `Mensaje enviado a la cola de la radio hacia ${to}.`;
-      $('aprsText').value = '';
-      await refreshActiveModule();
-    } catch (err) {
-      $('aprsTxStatus').textContent = `Rechazado: ${err.message}`;
-    }
-  };
-  $('btnAprsBeacon').onclick = async () => {
-    $('aprsTxStatus').hidden = false;
-    if (!isConnected()) { $('aprsTxStatus').textContent = 'Baliza simulada (modo DEMO).'; return; }
-    try {
-      await getAdapter().sendAprsBeacon();
-      $('aprsTxStatus').textContent = 'Baliza APRS disparada en la radio.';
-    } catch (err) {
-      $('aprsTxStatus').textContent = `No enviada: ${err.message}`;
-    }
-  };
+  $('btnReloadAprs').onclick = $('btnReloadMsgs').onclick = () => selectModule('aprs', { source: 'user', forceNav: true });
 
   // ---- 6. GPS, RELOJ Y WAYPOINTS ----
   function renderGps() {
-    const st = currentState().radio;
-    const wps = isConnected() ? store.waypoints : DEMO_DATA.waypoints;
-    const fixTxt = ['GPS OFF', 'BUSCANDO SATÉLITES', 'GPS FIX 3D'][st.gpsState] || 'GPS';
-    $('gpsFixBadge').textContent = fixTxt;
-    $('gpsSatsBadge').textContent = `${st.sats || 0} SATS`;
-    $('gpsGrid').textContent = FL.toMaidenhead(st.lat, st.lon);
-    $('gpsCoords').textContent = st.lat !== null ? `${st.lat.toFixed(5)}, ${st.lon.toFixed(5)}` : 'SIN POSICIÓN';
+    const stObj = currentState();
+    const st = stObj ? stObj.radio : null;
+    const wps = isDemo() ? DEMO_DATA.waypoints : store.waypoints;
+    const ui = store.lastUi;
+
+    if (st) {
+      const fixTxt = ['GPS OFF', 'BUSCANDO SATÉLITES', 'GPS FIX 3D'][st.gpsState] || 'GPS';
+      $('gpsFixBadge').textContent = (ui && ui.gps && ui.gps.state) ? ui.gps.state.toUpperCase() : fixTxt;
+      $('gpsSatsBadge').textContent = `${st.sats || 0} SATS`;
+      $('gpsGrid').textContent = FL.toMaidenhead(st.lat, st.lon);
+      $('gpsCoords').textContent = st.lat !== null ? `${st.lat.toFixed(5)}, ${st.lon.toFixed(5)}` : 'SIN POSICIÓN';
+    } else {
+      $('gpsFixBadge').textContent = 'SIN DATOS';
+      $('gpsSatsBadge').textContent = '0 SATS';
+      $('gpsGrid').textContent = '——';
+      $('gpsCoords').textContent = 'LAT — · LON —';
+    }
     if (store.clock && store.clock.utc) {
       $('gpsClock').textContent = 'UTC ' + new Date(store.clock.utc * 1000).toISOString().slice(11, 19);
     } else {
-      $('gpsClock').textContent = 'UTC ' + new Date().toISOString().slice(11, 19);
+      $('gpsClock').textContent = isDemo() ? ('UTC ' + new Date().toISOString().slice(11, 19)) : 'UTC —';
     }
     $('wpList').innerHTML = wps.length ? wps.map((w) => {
-      const km = haversineKm(st.lat, st.lon, w.lat, w.lon);
+      const km = st ? haversineKm(st.lat, st.lon, w.lat, w.lon) : null;
       return `<div class="iitem"><div class="iitem-main">
         <div class="iitem-title">${esc(w.name)} <span class="badge">${esc(w.source)}</span></div>
         <div class="iitem-sub">${w.lat.toFixed(4)}, ${w.lon.toFixed(4)} · ${FL.toMaidenhead(w.lat, w.lon)}</div>
@@ -495,7 +696,8 @@
   }
 
   $('btnSyncClock').onclick = async () => {
-    if (!isConnected()) { $('gpsNote').textContent = 'Reloj UTC sincronizado en modo DEMO.'; renderGps(); return; }
+    if (isDemo()) { $('gpsNote').textContent = 'Reloj UTC sincronizado en modo DEMO.'; renderGps(); return; }
+    if (!isConnected()) return;
     try {
       store.clock = await getAdapter().syncClockNow();
       $('gpsNote').textContent = `Reloj UTC de la radio sincronizado (${new Date(store.clock.utc * 1000).toISOString().slice(11, 19)} UTC).`;
@@ -508,11 +710,12 @@
     $('gpsNote').textContent = 'Obteniendo GPS del teléfono…';
     navigator.geolocation.getCurrentPosition(async (pos) => {
       const { latitude, longitude, altitude, accuracy } = pos.coords;
-      if (!isConnected()) {
+      if (isDemo()) {
         DEMO_DATA.radioState.radio.lat = latitude; DEMO_DATA.radioState.radio.lon = longitude;
         $('gpsNote').textContent = `Posición capturada (DEMO): ${FL.toMaidenhead(latitude, longitude)} (±${Math.round(accuracy)} m).`;
         renderGps(); return;
       }
+      if (!isConnected()) return;
       try {
         await getAdapter().sendPhoneGps(latitude, longitude, altitude, accuracy);
         $('gpsNote').textContent = `Posición enviada a la radio (solo uso local): ${FL.toMaidenhead(latitude, longitude)} (±${Math.round(accuracy)} m).`;
@@ -520,21 +723,17 @@
       } catch (err) { $('gpsNote').textContent = `Error GPS: ${err.message}`; }
     }, (err) => { $('gpsNote').textContent = `Permiso GPS denegado o no disponible (${err.message}).`; }, { enableHighAccuracy: true, timeout: 10000 });
   };
-  $('btnReloadWp').onclick = () => refreshActiveModule();
+  $('btnReloadWp').onclick = () => selectModule('gps', { source: 'user', forceNav: true });
 
   // ---- 7. HERRAMIENTAS Y ESCÁNER ----
-  const TOOL_PATHS = {
-    scope:   ['MENU', '0', '3', '1', '6'],
-    counter: ['MENU', '0', '3', '2'],
-    tone:    ['MENU', '0', '3', '5'],
-    sstv:    ['MENU', '0', '3', '7'],
-    rxlog:   ['MENU', '0', '3', '9'],
-    favs:    ['MENU', '0', '3', '8'],
-  };
-
   function renderTools() {
     const ui = store.lastUi;
-    if (ui && ui.screen) {
+    const activeToolKey = ui?.screen?.id ? SCREEN_TO_TOOL[ui.screen.id] : null;
+    $('toolLaunchGrid').querySelectorAll('[data-tool]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.tool === activeToolKey);
+    });
+
+    if (!isDemo() && ui && ui.screen) {
       $('toolScrName').textContent = ui.screen.name || 'PANTALLA RADIO';
       $('toolScrId').textContent = ui.screen.id || '—';
       let txt = '';
@@ -545,8 +744,12 @@
       else if (ui.rows.length) txt = ui.rows.slice(0, 8).map((r) => `${r.sel ? '▸ ' : '  '}${r.name}  ${r.value}`).join('\n');
       else txt = ui.lines.slice(0, 6).join('\n');
       $('toolLiveContent').textContent = txt;
+    } else if (isDemo()) {
+      $('toolScrName').textContent = 'PANTALLA RADIO · DEMO';
+      $('toolScrId').textContent = 'DEMO';
+      $('toolLiveContent').textContent = 'Modo DEMO: conecta BLE REAL o SIM BLE para abrir y controlar herramientas directamente en la radio.';
     }
-    const presets = isConnected() ? store.presets : DEMO_DATA.presets;
+    const presets = isDemo() ? DEMO_DATA.presets : store.presets;
     $('presetList').innerHTML = presets.length ? presets.map((p) => `<div class="iitem">
       <div class="iitem-main">
         <div class="iitem-title">${esc(p.name)} <span class="badge">${esc(p.mode)}</span></div>
@@ -557,22 +760,39 @@
 
   $('toolLaunchGrid').querySelectorAll('[data-tool]').forEach((b) => {
     b.onclick = async () => {
-      const path = TOOL_PATHS[b.dataset.tool];
-      if (!isConnected()) { $('toolLiveContent').textContent = `Modo DEMO: conecta la radio o SIM FERRITE para abrir ${b.textContent.trim()}.`; return; }
-      await getAdapter().openMenuPath(path);
+      const spec = TOOL_SPECS[b.dataset.tool];
+      if (!spec) return;
+      if (isDemo()) {
+        $('toolLiveContent').textContent = `Modo DEMO: conecta BLE REAL o SIM BLE para abrir ${spec.label}.`;
+        return;
+      }
+      if (!isConnected()) return;
+      lastFailedRetry = () => getAdapter().navigateTo(spec).then(() => renderTools());
+      const res = await getAdapter().navigateTo(spec);
+      if (res.ok) lastFailedRetry = null;
       renderTools();
     };
   });
   $('toolKeypad').querySelectorAll('[data-tkey]').forEach((b) => {
-    b.onclick = async () => { if (isConnected()) { await getAdapter().sendKey(b.dataset.tkey); renderTools(); } };
+    b.onclick = async () => {
+      if (!isConnected()) return;
+      try { await getAdapter().sendKey(b.dataset.tkey); renderTools(); } catch (err) {
+        if (getApp()) getApp().showSyncBanner('error', `Error tecla herramienta: ${err.message}`);
+      }
+    };
   });
   $('toolKeypad').querySelectorAll('[data-tknob]').forEach((b) => {
-    b.onclick = async () => { if (isConnected()) { await getAdapter().sendKnob(+b.dataset.tknob); renderTools(); } };
+    b.onclick = async () => {
+      if (!isConnected()) return;
+      try { await getAdapter().sendKnob(+b.dataset.tknob); renderTools(); } catch (err) {
+        if (getApp()) getApp().showSyncBanner('error', `Error dial herramienta: ${err.message}`);
+      }
+    };
   });
 
   // ---- 8. EVENTOS Y REGISTROS ----
   function renderLog() {
-    const entries = isConnected() ? store.log : DEMO_DATA.log;
+    const entries = isDemo() ? DEMO_DATA.log : store.log;
     const filtered = activeLogFilter === 'ALL' ? entries : entries.filter((e) => e.source === activeLogFilter);
     $('logList').innerHTML = filtered.length ? filtered.map((e) => `<div class="iitem"><div class="iitem-main">
       <div class="iitem-title"><span class="badge on">${esc(e.source)}</span> ${esc(e.name || 'Evento')} <span class="badge">${esc(e.slot)}</span></div>
@@ -587,49 +807,81 @@
       renderLog();
     };
   });
-  $('btnReloadLog').onclick = () => refreshActiveModule();
+  $('btnReloadLog').onclick = () => selectModule('log', { source: 'user', forceNav: true });
 
-  // ---- 9. SISTEMA Y SEGURIDAD ----
+  // ---- 9. SISTEMA Y SEGURIDAD (RX-ONLY PERMANENTE) ----
   function renderSys() {
-    const ad = getAdapter();
-    const st = currentState().radio;
-    const inf = store.sysDiag && store.sysDiag.info ? store.sysDiag.info : { version: isConnected() ? 'FICO 0.9.8' : 'DEMO', callsign: 'CX0048', channels: DEMO_DATA.channels.length, zones: DEMO_DATA.zones.length, presets: DEMO_DATA.presets.length, build: 'tx' };
+    const lm = getLinkMode();
+    const st = currentState()?.radio;
+    const inf = isDemo()
+      ? { version: 'DEMO LOCAL', callsign: 'CX0048', channels: DEMO_DATA.channels.length, zones: DEMO_DATA.zones.length, presets: DEMO_DATA.presets.length, build: 'rx' }
+      : (store.sysDiag?.info || getAdapter()?.radioInfo || { version: '—', callsign: '—', channels: 0, zones: 0, presets: 0, build: 'rx' });
+    const linkLabel = lm === 'connected' ? 'BLE REAL · RT-950'
+      : lm === 'sim' ? 'SIM BLE (LOCAL)'
+      : lm === 'demo' ? 'MODO DEMO'
+      : 'DESCONECTADO';
+    const battTxt = st ? `${st.batteryPct}% · ${(st.batteryMv / 1000).toFixed(2)} V` : '—';
     const boxes = [
       ['FIRMWARE', inf.version],
-      ['INDICATIVO', inf.callsign || 'CX0048'],
-      ['BATERÍA', `${st.batteryPct}% · ${(st.batteryMv / 1000).toFixed(2)} V`],
+      ['INDICATIVO', inf.callsign || '—'],
+      ['BATERÍA', battTxt],
       ['MEMORIAS', `${inf.channels} CH · ${inf.zones} Z · ${inf.presets} PR`],
-      ['COMPILACIÓN', String(inf.build || 'rx').toUpperCase()],
-      ['ENLACE BLE', isConnected() ? 'ACTIVO (v1)' : 'MODO DEMO'],
+      ['PANTALLA RADIO', store.lastUi?.screen?.id || (isDemo() ? 'DEMO' : '—')],
+      ['ENLACE', linkLabel],
     ];
     $('sysGrid').innerHTML = boxes.map(([k, v]) => `<div class="kvbox"><small>${k}</small><b>${esc(v)}</b></div>`).join('');
-    if (store.sysDiag && store.sysDiag.uiRadio) $('sysRaw').textContent = store.sysDiag.uiRadio.trim();
-    const unlocked = !!(ad && ad.txUnlocked);
-    $('btnLockRx').classList.toggle('active', !unlocked);
-    $('btnUnlockAprs').classList.toggle('active', unlocked);
+    if (isDemo()) {
+      $('sysRaw').textContent = 'Modo DEMO: conecta BLE REAL o SIM BLE para leer el diagnóstico de hardware del RT-950 Pro.';
+    } else if (store.sysDiag && store.sysDiag.uiRadio) {
+      $('sysRaw').textContent = store.sysDiag.uiRadio.trim();
+    } else if (store.lastUi && store.lastUi.lines) {
+      $('sysRaw').textContent = store.lastUi.lines.join('\n');
+    }
   }
 
-  $('btnLockRx').onclick = () => { if (getAdapter()) getAdapter().txUnlocked = false; renderSys(); renderAprs(); };
-  $('btnUnlockAprs').onclick = () => { if (getAdapter()) getAdapter().txUnlocked = true; renderSys(); renderAprs(); };
-  $('btnReloadSys').onclick = () => refreshActiveModule();
+  $('btnReloadSys').onclick = () => selectModule('sys', { source: 'user', forceNav: true });
 
-  // ---- Conexión con eventos reactivos del adaptador compartido ----
+  // ---- Sincronización reactiva RADIO (botones físicos / eventos) → CELULAR (sin ecos ni bucles) ----
   function wireAdapter() {
     const ad = getAdapter();
     if (!ad) return;
+
     ad.onRadioState = (st) => {
       store.radioState = st;
       if (['slots', 'gps', 'sys'].includes(activeMod)) renderActiveModule();
     };
-    ad.onUiScreen = (ui) => {
+
+    ad.onUiScreen = (ui, fromPush) => {
       store.lastUi = ui;
-      if (['sats', 'tools'].includes(activeMod)) renderActiveModule();
+      const scrId = ui?.screen?.id || '';
+
+      // Seguir cambios físicos de la radio solo cuando proviene de LiveView push y no estamos navegando nosotros
+      if (fromPush && ad.connected && !ad.isNavigating() && scrId) {
+        const mapped = SCREEN_TO_MOD[scrId];
+        if (mapped) {
+          if (mapped === 'aprs') {
+            const wantSub = (scrId === 'Msgs' || scrId === 'QuickMsgs') ? 'msgs' : 'heard';
+            if (wantSub !== aprsSubTab) setAprsSubTabUi(wantSub);
+          }
+          if (mapped !== activeMod) {
+            selectModule(mapped, { source: 'radio', skipScroll: true });
+            if (getApp()) getApp().showSyncBanner('ok', `Radio → ${ui.screen.name || scrId}`);
+            return;
+          }
+        }
+      }
+
+      if (['sats', 'tools', 'gps', 'sys', 'zones', 'aprs'].includes(activeMod)) {
+        renderActiveModule();
+      }
     };
+
     ad.onAprsPush = (kind, item) => {
       if (kind === 'heard') store.heard.unshift(item);
       else if (kind === 'msg') store.msgs.unshift(item);
       if (activeMod === 'aprs') renderAprs();
     };
+
     ad.onLogPush = (entry) => {
       store.log.unshift(entry);
       if (activeMod === 'log') renderLog();
@@ -638,5 +890,12 @@
 
   wireAdapter();
   renderSlots();
-  window.FicoSections = { selectModule, refreshActiveModule, toggleMenu };
+  window.FicoSections = {
+    selectModule,
+    refreshActiveModule: () => loadModuleData(activeMod),
+    onLinkModeChanged,
+    retryCurrentSync,
+    toggleMenu,
+    getActiveModule: () => activeMod,
+  };
 })();
