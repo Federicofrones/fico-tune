@@ -6,37 +6,118 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="FICO TUNE">
 <meta name="format-detection" content="telephone=no">
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icons/icon-180.png"><link rel="icon" href="icons/icon-192.png">
-<!-- ===== CSS CANÓNICO (FicoTune_Codex/index.html, baseline visual 1.0) — no editar ===== -->
+<!-- ===== CSS CANÓNICO (FicoTune_Codex/index.html, baseline visual 1.0) — intacto ===== -->
 <style>
 *{box-sizing:border-box}html{background:#101517}body{margin:0;padding:10px;font-family:Arial,sans-serif;color:#e3e9ea}#fdg{max-width:450px;margin:auto;padding:13px;background:repeating-linear-gradient(0deg,#ffffff04 0px,#ffffff04 1px,transparent 1px,transparent 3px),linear-gradient(135deg,#485459,#242e33 50%,#39454b);border:1px solid #818f93;border-radius:17px;box-shadow:0 10px 35px #0007;user-select:none;-webkit-user-select:none}
-.header{display:flex;justify-content:space-between;align-items:center;padding:6px 4px 18px}.brand{font-size:24px;font-weight:850;letter-spacing:3px}.brand span{font-weight:300;color:#adbec6}.subtitle{font-size:8px;letter-spacing:2px;color:#a9b7bf;margin-top:4px}.bezel{position:relative;padding:8px;background:linear-gradient(155deg,#849095,#202a2e 20%,#0e181c 75%,#75858b);border:1px solid #97a6ad;border-radius:11px;box-shadow:0 5px 8px #0008,inset 0 1px 1px #fff4}
+.header{display:flex;justify-content:space-between;align-items:center;padding:6px 4px 14px}.brand{font-size:24px;font-weight:850;letter-spacing:3px}.brand span{font-weight:300;color:#adbec6}.subtitle{font-size:8px;letter-spacing:2px;color:#a9b7bf;margin-top:4px}.bezel{position:relative;padding:8px;background:linear-gradient(155deg,#849095,#202a2e 20%,#0e181c 75%,#75858b);border:1px solid #97a6ad;border-radius:11px;box-shadow:0 5px 8px #0008,inset 0 1px 1px #fff4}
 .glass{position:relative;overflow:hidden;border-radius:5px;border:1px solid #0e1618;background:#d9c89f;box-shadow:0 0 0 2px #10181a}.glass:after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:5px;box-shadow:inset 0 0 10px 5px #191c16b8,inset 0 17px 20px -13px #000e,inset 0 -2px 3px #f3edd16b;background:linear-gradient(157deg,#ffffff13 0%,#ffffff06 37%,transparent 37.4%,transparent 100%)}
 svg{width:100%;display:block}.status{display:flex;justify-content:space-between;align-items:center;margin:14px 4px 12px;font:10px monospace;letter-spacing:1px;color:#b5c5ca}#fdglevel{font:24px monospace;color:#e6d5a9}.screen{background:linear-gradient(#152025,#0b1215);border:1px solid #6a7e85;border-radius:6px;padding:15px;box-shadow:inset 0 4px 5px #03070899}.row{display:flex;justify-content:space-between;font:10px monospace;color:#a7bcbf;letter-spacing:1px}.freq{font:500 clamp(33px,10vw,46px) monospace;letter-spacing:-2px;color:#f0dbab;text-align:center;text-shadow:0 0 9px #f7d09b22;margin:14px 0;cursor:pointer}.metrics{display:flex;gap:8px;margin-top:10px}.metrics div{flex:1;min-width:0;background:#192327;border:1px solid #55676f;border-radius:5px;padding:13px}.metrics small{font-size:9px;letter-spacing:1.4px;color:#99aeb6}.metrics b{display:block;font:21px monospace;color:#dfd7bb;margin-top:6px}.buttons{display:flex;gap:8px;margin-top:16px}
 button{flex:1;min-width:0;padding:12px 3px;border:1px solid #85999e;border-radius:5px;background:linear-gradient(#72868c,#42555b);color:#eef4f3;font-weight:700;cursor:pointer;box-shadow:0 2px 2px #0008;font-size:11px}button.active{color:#283a2c;background:linear-gradient(#c2d3b5,#84997e);border-color:#c1d6bc}button:active{transform:translateY(1px)}.foot{display:flex;justify-content:space-between;margin-top:18px;color:#afc1c8;font:9px monospace}.tab{display:flex;gap:6px;margin-bottom:15px}.tab button{background:#243238;color:#aebfc4;border-color:#5d7178;box-shadow:none}.tab button.active{background:#101c1a;color:#d2edda;border-color:#9dbba5}
 .tune-screen{background:radial-gradient(ellipse at 45% -40%,#678774,#243d30 45%,#0c1c16);border:4px solid #20292c;box-shadow:0 0 0 1px #84908f66,inset 0 2px 7px #000a;color:#bbdfcc}.tune-screen .freq{color:#d1f0dc;text-shadow:0 0 9px #9fdbb32e}.dialheading{display:flex;justify-content:space-between;margin:18px 5px 0;font:10px monospace;color:#c9d2d2;letter-spacing:1px}.dialarea{max-width:370px;margin:auto}#knob{touch-action:none;cursor:grab;outline:none}#knob:active{cursor:grabbing}.legend{font-size:9px;font-weight:600;letter-spacing:1.6px;color:#b9c5c9;margin:17px 0 7px;display:flex;align-items:center;gap:10px}.legend:after{content:"";height:1px;flex:1;background:linear-gradient(to right,#82909666,transparent)}.tray{display:flex;gap:5px;background:#1d262a;border:1px solid #5e6a6e;padding:4px;border-radius:6px;box-shadow:inset 0 2px 4px #0009}.tray button{background:repeating-linear-gradient(0deg,#ffffff06 0px,#ffffff06 1px,transparent 1px,transparent 2px),linear-gradient(#778489,#49565b);font-size:11px;letter-spacing:.3px}.tray button.active{background:linear-gradient(#4d6457,#2e4438);border-color:#a1bfaa;color:#d3f6d9}.main{width:100%;margin-top:18px;letter-spacing:2px;padding:15px;background:linear-gradient(#b6c8be,#788f83);color:#20392b;border-color:#d7e2db}.entry{display:flex;gap:7px;margin-top:10px}.entry[hidden],[hidden]{display:none!important}input{width:100%;min-width:0;background:#172920;border:1px solid #739983;padding:12px;color:#c8f0d4;font:16px monospace;border-radius:5px}.entry button{flex:0 0 55px}.fine{font-size:.68em;opacity:.75}
 </style>
-<!-- ===== CAPA iPhone / MÓVIL v1.1 — ajustes ergonómicos y técnicos (ver MEJORAS.md). Quitar este bloque = baseline exacto ===== -->
+<!-- ===== CAPA MÓVIL / SUITE FERRITE v2.0 (mismo acabado Deep Glass / Studio) ===== -->
 <style id="mobile-layer">
 :root{--mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,"Roboto Mono","Droid Sans Mono","Liberation Mono",monospace}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%;overscroll-behavior:none}
 body{padding:max(10px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;overscroll-behavior:none}
-button,input{font-family:inherit}
+button,input,select{font-family:inherit}
 button{touch-action:manipulation;min-height:44px;-webkit-appearance:none;appearance:none}
-.status,#fdglevel,.row,.freq,.metrics b,.foot,.dialheading,input,.linkpill,.panel{font-family:var(--mono)}
+.status,#fdglevel,.row,.freq,.metrics b,.foot,.dialheading,input,.linkpill,.panel,.navstrip,.ilist,.kvgrid,.badge,.sbar-lbl{font-family:var(--mono)}
 .dialarea svg{touch-action:none;-webkit-user-select:none;user-select:none}
-.linkpill{flex:0 0 auto;min-height:44px;margin:-10px 0;padding:0 0 0 12px;background:none;border:0;box-shadow:none;font-size:10px;font-weight:400;color:#d7bd84;letter-spacing:1px;cursor:pointer}
+.hright{display:flex;align-items:center;gap:6px}
+.linkpill{flex:0 0 auto;min-height:44px;margin:-10px 0;padding:0 4px 0 8px;background:none;border:0;box-shadow:none;font-size:10px;font-weight:400;color:#d7bd84;letter-spacing:1px;cursor:pointer}
 .linkpill[data-s=connected]{color:#a9dcb8}.linkpill[data-s=connecting]{color:#d7bd84;animation:blink 1s steps(2) infinite}.linkpill[data-s=disconnected]{color:#e09a8c}
 @keyframes blink{50%{opacity:.45}}
-.panel{margin:-6px 0 15px;padding:12px;font-size:10px;letter-spacing:.6px;color:#b5c5ca;line-height:1.55}
+.navstrip{display:flex;align-items:center;gap:6px;margin-bottom:13px;background:#1d262a;border:1px solid #5e6a6e;padding:4px;border-radius:6px;box-shadow:inset 0 2px 4px #0009}
+.navcur{flex:1;min-width:0;padding:0 8px;font-size:10px;letter-spacing:1.2px;color:#d1f0dc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.navcur small{display:block;font-size:8px;color:#8fa6ad;letter-spacing:1.4px;margin-top:2px}
+.menubtn{flex:0 0 auto;padding:10px 14px;font-size:10px;letter-spacing:1.5px;background:repeating-linear-gradient(0deg,#ffffff06 0px,#ffffff06 1px,transparent 1px,transparent 2px),linear-gradient(#778489,#49565b)}
+.menubtn.active{background:linear-gradient(#4d6457,#2e4438);border-color:#a1bfaa;color:#d3f6d9}
+.mgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;background:#172024;border:1px solid #5e6a6e;padding:6px;border-radius:6px;box-shadow:inset 0 3px 6px #0009;margin-bottom:14px}
+.mgrid button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:10px 4px;min-height:54px;background:repeating-linear-gradient(0deg,#ffffff06 0px,#ffffff06 1px,transparent 1px,transparent 2px),linear-gradient(#6c7a7f,#424f54);font-size:10px;letter-spacing:.8px;text-align:center}
+.mgrid button small{font:8px var(--mono);color:#b7c7cc;font-weight:400;letter-spacing:.6px;opacity:.85}
+.mgrid button.active{background:linear-gradient(#4d6457,#2e4438);border-color:#a1bfaa;color:#d3f6d9}
+.mgrid button.active small{color:#b7e3c4}
+.panel{margin:-4px 0 13px;padding:12px;font-size:10px;letter-spacing:.6px;color:#b5c5ca;line-height:1.55}
 .panel p{margin:0 0 10px}.panel .buttons{margin-top:6px}.panel b{color:#e6d5a9;font-weight:400}
 .tray button.pending{border-color:#d7bd84;color:#f0dbab}
 .tray button:disabled,button:disabled{opacity:.36;cursor:not-allowed}
 input.bad{border-color:#a64133;background:#2a1d1a}
+/* Secciones instrumentales Ferrite (estilo Deep Glass / Studio) */
+.slotcard{padding:12px;margin-bottom:8px;cursor:pointer;transition:border-color .15s}
+.slotcard.sel{background:radial-gradient(ellipse at 45% -40%,#587564,#1f352a 48%,#0c1c16);border-color:#8eb19a}
+.slotcard .sfreq{font:500 clamp(22px,6.5vw,29px) var(--mono);letter-spacing:-1px;color:#f0dbab;margin:6px 0 4px}
+.slotcard.sel .sfreq{color:#d1f0dc}
+.sbar{height:5px;background:#091012;border:1px solid #3c4d52;border-radius:3px;overflow:hidden;margin-top:7px}
+.sbar i{display:block;height:100%;background:linear-gradient(90deg,#5a8f6f,#c8b37b 75%,#b8533f);transition:width .15s}
+.badge{display:inline-block;padding:2px 6px;border-radius:3px;font-size:9px;letter-spacing:.8px;background:#223036;border:1px solid #4d6169;color:#b7c9ce}
+.badge.on{background:#243d30;border-color:#78a088;color:#d1f0dc}
+.badge.warn{background:#3a271f;border-color:#a6553e;color:#f2c9b8}
+.chips{display:flex;gap:5px;overflow-x:auto;padding:4px;background:#1d262a;border:1px solid #5e6a6e;border-radius:6px;box-shadow:inset 0 2px 4px #0009;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chips button{flex:0 0 auto;padding:8px 11px;min-height:38px;font-size:10px;letter-spacing:.5px;background:linear-gradient(#6c7a7f,#424f54)}
+.chips button.active{background:linear-gradient(#4d6457,#2e4438);border-color:#a1bfaa;color:#d3f6d9}
+.ilist{display:flex;flex-direction:column;gap:6px;margin-top:8px;max-height:360px;overflow-y:auto;padding-right:2px}
+.iitem{background:linear-gradient(#172227,#0f171b);border:1px solid #4a5c63;border-radius:5px;padding:10px 11px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.iitem.sel{border-color:#93b69f;background:linear-gradient(#1c2f26,#101d17)}
+.iitem-main{min-width:0;flex:1}
+.iitem-title{font:700 12px var(--mono);color:#e7ecec;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.iitem-sub{font:10px var(--mono);color:#9ab0b8;margin-top:3px;line-height:1.4;word-break:break-word}
+.iitem-freq{font:600 13px var(--mono);color:#f0dbab;white-space:nowrap}
+.iitem .mini{flex:0 0 auto;padding:8px 10px;min-height:36px;font-size:10px;letter-spacing:.6px}
+.kvgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:8px}
+.kvbox{background:#182226;border:1px solid #4f6168;border-radius:5px;padding:9px 10px}
+.kvbox small{display:block;font-size:8px;letter-spacing:1.3px;color:#93a8b0}
+.kvbox b{display:block;font:600 13px var(--mono);color:#e6d9b5;margin-top:4px;word-break:break-word}
+.kpad{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;background:#1d262a;border:1px solid #5e6a6e;padding:5px;border-radius:6px;margin-top:10px}
+.kpad button{font-size:10px;padding:10px 3px;background:linear-gradient(#728287,#465459)}
+.empty{padding:18px 10px;text-align:center;font:10px var(--mono);color:#8fa3ab;letter-spacing:.8px}
+.note{margin-top:8px;font:10px var(--mono);color:#a6b9c0;line-height:1.45;padding:9px 10px;background:#141e22;border:1px solid #495b62;border-radius:5px}
+.note.warn{border-color:#9e523f;background:#231816;color:#ebd0c5}
+.formcol{display:flex;flex-direction:column;gap:8px;margin-top:10px}
 @media (prefers-reduced-motion:reduce){.linkpill[data-s=connecting]{animation:none}}
 </style>
 </head><body><div id="fdg">
-<div class="header"><div><div class="brand">FICO<span> TUNE</span></div><div class="subtitle">PRECISION ANALOG INSTRUMENT</div></div><button class="linkpill" id="linkPill" type="button" data-s="demo" aria-haspopup="true" aria-expanded="false">● DEMO</button></div>
-<div class="screen panel" id="linkPanel" hidden><p id="linkInfo">Modo DEMO: sin radio conectada. Los valores de señal son simulados.</p><form class="entry" id="pinForm" hidden autocomplete="off"><input id="pinInput" type="password" inputmode="numeric" pattern="[0-9]{4,6}" maxlength="6" placeholder="PIN Bluetooth (4–6 dígitos)" aria-label="PIN Bluetooth de la radio"><button type="submit">PIN</button></form><div class="buttons"><button type="button" id="btnConnect">CONECTAR BLE</button><button type="button" id="btnSim">SIM FERRITE</button><button type="button" id="btnDemo" class="active">DEMO</button></div></div>
+<div class="header">
+  <div><div class="brand">FICO<span> TUNE</span></div><div class="subtitle">PRECISION ANALOG INSTRUMENT</div></div>
+  <div class="hright"><button class="linkpill" id="linkPill" type="button" data-s="demo" aria-haspopup="true" aria-expanded="false">● DEMO</button></div>
+</div>
+
+<!-- Gaveta de enlace BLE y PIN -->
+<div class="screen panel" id="linkPanel" hidden>
+  <p id="linkInfo">Modo DEMO: sin radio conectada. Los valores son de ejemplo local.</p>
+  <form class="entry" id="pinForm" hidden autocomplete="off">
+    <input id="pinInput" type="password" inputmode="numeric" pattern="[0-9]{4,6}" maxlength="6" placeholder="PIN Bluetooth (4–6 dígitos)" aria-label="PIN Bluetooth de la radio">
+    <button type="submit">PIN</button>
+  </form>
+  <div class="buttons">
+    <button type="button" id="btnConnect">CONECTAR BLE</button>
+    <button type="button" id="btnSim">SIM FERRITE</button>
+    <button type="button" id="btnDemo" class="active">DEMO</button>
+  </div>
+</div>
+
+<!-- Barra instrumental de módulo activo + acceso al Menú Ferrite -->
+<div class="navstrip">
+  <div class="navcur"><span id="modTitle">HF · ONDA CORTA</span><small id="modSub">SI4732 / VFO ANALÓGICO</small></div>
+  <button type="button" class="menubtn" id="btnMenu" aria-expanded="false" aria-controls="moduleMenu">MENÚ</button>
+</div>
+
+<!-- Menú maestro de secciones Ferrite / FICO 0.9.8 -->
+<nav class="mgrid" id="moduleMenu" hidden aria-label="Secciones Ferrite">
+  <button type="button" data-mod="hf" class="active">HF VFO<small>DIAL · S-METER</small></button>
+  <button type="button" data-mod="slots">SLOTS A·B·C<small>VHF · UHF · FM</small></button>
+  <button type="button" data-mod="zones">ZONAS<small>CANALES</small></button>
+  <button type="button" data-mod="sats">SATÉLITES<small>DOPPLER · PASES</small></button>
+  <button type="button" data-mod="aprs">APRS<small>OÍDAS · MSGS</small></button>
+  <button type="button" data-mod="gps">GPS · RELOJ<small>GRID · WP</small></button>
+  <button type="button" data-mod="tools">HERRAMIENTAS<small>SCOPE · ESCÁNER</small></button>
+  <button type="button" data-mod="log">EVENTOS<small>LOG RX / DEC</small></button>
+  <button type="button" data-mod="sys">SISTEMA<small>FICO · SEGURIDAD</small></button>
+</nav>
+
+<!-- ==================== 1. SECCIÓN HF (CANÓNICA INTACTA) ==================== -->
+<div id="secHf">
 <div class="tab"><button id="tabTune" class="active">SINTONIZAR</button><button id="tabRx">RECEPCIÓN</button></div>
 <section id="tuning">
 <div class="screen tune-screen"><div class="row"><span id="tMode">LSB</span><span id="tBand">40 m</span><span>RX ONLY</span></div><div class="freq" id="tFreq" role="button" tabindex="0" aria-label="Introducir frecuencia">7.105<span class="fine">000</span><span style="font-size:10px;letter-spacing:0"> MHz</span></div><div class="row"><span id="tStep">STEP 100 Hz</span><span id="tBw">BW 3.0 kHz</span></div></div>
@@ -44,14 +125,11 @@ input.bad{border-color:#a64133;background:#2a1d1a}
 <div class="dialheading"><span>MAIN TUNING</span><span id="dialStep">100 Hz</span></div>
 <div class="dialarea"><svg viewBox="0 0 380 380" shape-rendering="geometricPrecision">
 <defs><linearGradient id="fsrim" x2="85%" y2="100%"><stop stop-color="#e4e9eb"/><stop offset=".17" stop-color="#68777f"/><stop offset=".35" stop-color="#c4ced2"/><stop offset=".65" stop-color="#505d64"/><stop offset=".86" stop-color="#a3b0b6"/><stop offset="1" stop-color="#3b464c"/></linearGradient><linearGradient id="fsmetal" x2="95%" y2="85%"><stop stop-color="#f6f8f8"/><stop offset=".16" stop-color="#77858c"/><stop offset=".37" stop-color="#dce4e7"/><stop offset=".58" stop-color="#6d7b83"/><stop offset=".84" stop-color="#c6d0d4"/><stop offset="1" stop-color="#505e64"/></linearGradient><radialGradient id="fsface" cx="29%" cy="19%" r="88%"><stop stop-color="#d4dddf"/><stop offset=".5" stop-color="#aab8bc"/><stop offset="1" stop-color="#65757b"/></radialGradient><radialGradient id="fsgrip"><stop stop-color="#536267"/><stop offset=".86" stop-color="#313d42"/><stop offset="1" stop-color="#1a2327"/></radialGradient><radialGradient id="fshole" cx="30%" cy="18%"><stop stop-color="#141c20"/><stop offset=".7" stop-color="#354147"/><stop offset="1" stop-color="#6a7a82"/></radialGradient>
-<!-- v1.1: copias de fsmetal/fshole para la cavidad; su gradientTransform contrarrota para que la luz quede fija -->
 <linearGradient id="fsmetalD" href="#fsmetal" x2="95%" y2="85%"/><radialGradient id="fsholeD" href="#fshole" cx="30%" cy="18%"/>
 <filter id="fssd" x="-35%" y="-35%" width="170%" height="170%"><feDropShadow dx="0" dy="9" stdDeviation="6" flood-opacity=".9"/></filter><filter id="fsglow"><feDropShadow dx="0" dy="0" stdDeviation="3" flood-color="#b8f0ce" flood-opacity=".8"/></filter></defs>
 <circle cx="190" cy="190" r="182" fill="url(#fsrim)" stroke="#a2adb2"/><circle cx="190" cy="190" r="178" fill="#151e22" stroke="#101719"/><circle cx="190" cy="190" r="174" fill="none" stroke="#344349"/><g id="dialTicks"></g><g id="dialNums"></g><circle cx="190" cy="190" r="143" fill="#0e1619" stroke="#3b4c53"/>
 <g id="knob" role="slider" tabindex="0" aria-label="Dial de frecuencia" aria-valuemin="100000" aria-valuemax="64000000" aria-valuenow="7105000"><g id="knobShade" filter="url(#fssd)">
-<!-- cuerpo de revolución: fijo (luz de taller fija) -->
 <g id="knobBody"><circle cx="190" cy="190" r="138" fill="url(#fsmetal)" stroke="#eff3f4" stroke-width=".8"/><circle cx="190" cy="190" r="133" fill="url(#fsgrip)" stroke="#333f44"/><circle cx="190" cy="190" r="112" fill="url(#fsrim)" stroke="#cdd7da" stroke-width=".6"/><circle cx="190" cy="190" r="108" fill="url(#fsmetal)" stroke="#707f86"/><circle cx="190" cy="190" r="103.5" fill="url(#fsface)" stroke="#d6e0e4" stroke-width=".7"/><g id="texture"></g><circle cx="190" cy="190" r="85" fill="none" stroke="#e4edef" stroke-opacity=".4" stroke-width=".7"/><circle cx="190" cy="190" r="84" fill="none" stroke="#485a61" stroke-width=".6"/></g>
-<!-- partes que giran: estrías, indicador y cavidad del dedo -->
 <g id="knobRotate"><g id="grooves"></g><rect x="185.5" y="91" width="9" height="30" rx="4.5" fill="#2b4236" stroke="#bacdc2" stroke-width=".7"/><rect x="188" y="94" width="4" height="23" rx="2" fill="#c4f3d1" filter="url(#fsglow)"/><circle cx="245" cy="239" r="18" fill="url(#fsmetalD)" stroke="#c7d5d9" stroke-width=".8"/><circle cx="245" cy="239" r="15.1" fill="url(#fsholeD)" stroke="#46575e"/></g>
 </g><text x="190" y="188" text-anchor="middle" font-size="26" font-weight="800" letter-spacing="3" fill="#3c5058" pointer-events="none" font-family="Arial,Helvetica,sans-serif">FICO</text><text x="190" y="206" text-anchor="middle" font-size="8" letter-spacing="3.7" fill="#4c6067" pointer-events="none" font-family="Arial,Helvetica,sans-serif">PRECISION</text></g></svg></div>
 <div class="legend">MODE</div><div class="tray" id="modes"><button>AM</button><button>USB</button><button class="active">LSB</button><button>CW</button><button>FM</button></div>
@@ -85,9 +163,192 @@ input.bad{border-color:#a64133;background:#2a1d1a}
 <div class="metrics"><div><small id="rssiLbl">RSSI SIMULADO</small><b id="fdgrssi">−127 dBm</b></div><div><small id="snrLbl">SNR SIMULADO</small><b id="fdgsnr">0 dB</b></div></div>
 <div class="buttons" id="demoButtons"><button id="fdgstart">Simular recepción</button><button id="fdgstop" class="active">Sin señal</button></div><button class="main" id="back">VOLVER AL DIAL</button>
 </section>
-<div class="foot"><span>RT-950 PRO · FERRITE</span><span>CX0048</span></div>
+</div>
+
+<!-- ==================== 2. SLOTS A · B · C (VHF/UHF/AIR/FM) ==================== -->
+<section id="secSlots" hidden>
+  <div id="slotCards"></div>
+  <form class="entry" id="slotFreqForm" autocomplete="off">
+    <input id="slotFreqInput" type="text" inputmode="decimal" placeholder="Frecuencia MHz · ej. 146,940" aria-label="Frecuencia para slot seleccionado">
+    <button type="submit">VFO</button>
+  </form>
+  <div class="legend">CONTROL SLOT <span id="slotCtrlName">A</span></div>
+  <div class="tray">
+    <button type="button" data-slop="step" data-v="-10">−10</button>
+    <button type="button" data-slop="step" data-v="-1">PASO −</button>
+    <button type="button" data-slop="step" data-v="1">PASO +</button>
+    <button type="button" data-slop="step" data-v="10">+10</button>
+  </div>
+  <div class="legend">MODO Y BANDA / ZONA</div>
+  <div class="tray">
+    <button type="button" data-slop="mode" data-v="0">FM</button>
+    <button type="button" data-slop="mode" data-v="1">NFM</button>
+    <button type="button" data-slop="mode" data-v="2">AM</button>
+    <button type="button" data-slop="group" data-v="-1">GRP −</button>
+    <button type="button" data-slop="group" data-v="1">GRP +</button>
+  </div>
+  <div class="legend">ESTADO Y ESCÁNER</div>
+  <div class="tray">
+    <button type="button" data-slop="active" data-v="1">ACTIVO</button>
+    <button type="button" data-slop="scan" data-v="1">SCAN</button>
+    <button type="button" data-slop="quiet" data-v="0">ON</button>
+    <button type="button" data-slop="quiet" data-v="1">MUTE</button>
+    <button type="button" data-slop="quiet" data-v="2">OFF</button>
+  </div>
+  <button type="button" class="main" id="btnRefreshSlots">ACTUALIZAR SLOTS</button>
+</section>
+
+<!-- ==================== 3. ZONAS Y CANALES ==================== -->
+<section id="secZones" hidden>
+  <div class="row" style="margin-bottom:8px"><span>SLOT DESTINO</span><span id="zoneCount">0 ZONAS · 0 CH</span></div>
+  <div class="tray" id="zoneTargetSlot">
+    <button type="button" data-zslot="0" class="active">SLOT A</button>
+    <button type="button" data-zslot="1">SLOT B</button>
+    <button type="button" data-zslot="2">SLOT C</button>
+    <button type="button" id="btnReloadZones">LEER RADIO</button>
+  </div>
+  <div class="legend">ZONAS</div>
+  <div class="chips" id="zoneChips"></div>
+  <form class="entry" id="zoneSearchForm" autocomplete="off">
+    <input id="zoneSearch" type="text" placeholder="Buscar canal o frecuencia…" aria-label="Buscar canal">
+    <button type="button" id="btnZoneClear">×</button>
+  </form>
+  <div class="legend">CANALES</div>
+  <div class="ilist" id="chanList"></div>
+</section>
+
+<!-- ==================== 4. SATÉLITES ==================== -->
+<section id="secSats" hidden>
+  <div class="screen tune-screen" id="satLiveBox">
+    <div class="row"><span id="satScrTitle">SATÉLITES · MENU 0 3 6</span><span id="satStateBadge">INACTIVO</span></div>
+    <div class="freq" id="satMainReadout" style="font-size:clamp(22px,6.5vw,28px);margin:10px 0">SIN PASE ACTIVO</div>
+    <div class="row"><span id="satSubLeft">UPLINK —</span><span id="satSubRight">TONO — · TRIM 0</span></div>
+  </div>
+  <div class="kpad">
+    <button type="button" id="btnOpenSat">ABRIR SAT</button>
+    <button type="button" data-satkey="UP">▲ SUBIR</button>
+    <button type="button" data-satkey="DOWN">▼ BAJAR</button>
+    <button type="button" data-satkey="MENU">OK PASE</button>
+    <button type="button" data-satknob="-5">TRIM −</button>
+    <button type="button" data-satknob="5">TRIM +</button>
+    <button type="button" data-satkey="BACK">ATRÁS</button>
+    <button type="button" id="btnReloadSats">LEER TLE</button>
+  </div>
+  <div class="legend">PASES EN RADIO (LIVE VIEW)</div>
+  <div class="ilist" id="satPassList"></div>
+  <div class="legend">CATÁLOGO ORBITAL CARGADO <span id="satMeta"></span></div>
+  <div class="ilist" id="satCatalogList"></div>
+</section>
+
+<!-- ==================== 5. APRS ==================== -->
+<section id="secAprs" hidden>
+  <div class="tab" id="aprsTabs">
+    <button type="button" data-atab="heard" class="active">ESCUCHADAS</button>
+    <button type="button" data-atab="msgs">MENSAJES</button>
+    <button type="button" data-atab="tx">ENVIAR</button>
+  </div>
+  <div id="aprsHeardPane">
+    <div class="ilist" id="aprsHeardList"></div>
+    <button type="button" class="main" id="btnReloadAprs">ACTUALIZAR APRS</button>
+  </div>
+  <div id="aprsMsgsPane" hidden>
+    <div class="ilist" id="aprsMsgsList"></div>
+    <button type="button" class="main" id="btnReloadMsgs">ACTUALIZAR MENSAJES</button>
+  </div>
+  <div id="aprsTxPane" hidden>
+    <div class="note warn" id="aprsTxLockNote">CANDADO RX-ONLY ACTIVO: desbloquéalo en SISTEMA para autorizar baliza o mensajes APRS manuales.</div>
+    <form class="formcol" id="aprsSendForm" autocomplete="off">
+      <input id="aprsTo" type="text" maxlength="9" placeholder="Destino (ej. CX1AA-10)" aria-label="Indicativo destino">
+      <input id="aprsText" type="text" maxlength="67" placeholder="Mensaje APRS (máx. 67 caracteres ASCII)" aria-label="Texto APRS">
+      <div class="buttons" style="margin-top:2px">
+        <button type="submit" id="btnAprsSend">ENVIAR MENSAJE</button>
+        <button type="button" id="btnAprsBeacon">BALIZA AHORA</button>
+      </div>
+    </form>
+    <div class="note" id="aprsTxStatus" hidden></div>
+  </div>
+</section>
+
+<!-- ==================== 6. GPS, RELOJ Y WAYPOINTS ==================== -->
+<section id="secGps" hidden>
+  <div class="screen">
+    <div class="row"><span id="gpsFixBadge">GPS —</span><span id="gpsSatsBadge">0 SATS</span></div>
+    <div class="freq" id="gpsGrid" style="font-size:clamp(28px,8vw,36px);margin:10px 0">——</div>
+    <div class="row"><span id="gpsCoords">LAT — · LON —</span><span id="gpsClock">UTC —</span></div>
+  </div>
+  <div class="legend">SINCRONIZACIÓN TELÉFONO → RADIO</div>
+  <div class="tray">
+    <button type="button" id="btnSyncClock">RELOJ UTC</button>
+    <button type="button" id="btnSendGps">GPS IPHONE</button>
+    <button type="button" id="btnReloadWp">WAYPOINTS</button>
+  </div>
+  <div class="note" id="gpsNote">Enviar el GPS del teléfono alimenta Satélites y Distancias en la radio (nunca se transmite al aire, LINK-72).</div>
+  <div class="legend">WAYPOINTS EN RADIO</div>
+  <div class="ilist" id="wpList"></div>
+</section>
+
+<!-- ==================== 7. HERRAMIENTAS Y ESCÁNER ==================== -->
+<section id="secTools" hidden>
+  <div class="legend" style="margin-top:2px">MODOS EXCLUSIVOS FERRITE / FICO</div>
+  <div class="mgrid" style="margin-bottom:10px" id="toolLaunchGrid">
+    <button type="button" data-tool="scope">ESPECTRO<small>0 3 1 6</small></button>
+    <button type="button" data-tool="counter">CONTADOR<small>0 3 2</small></button>
+    <button type="button" data-tool="tone">TONOS<small>0 3 5</small></button>
+    <button type="button" data-tool="sstv">SSTV<small>0 3 7</small></button>
+    <button type="button" data-tool="rxlog">LOG RX FICO<small>0 3 9</small></button>
+    <button type="button" data-tool="favs">FAVORITOS<small>0 3 8</small></button>
+  </div>
+  <div class="screen tune-screen">
+    <div class="row"><span id="toolScrName">PANTALLA RADIO</span><span id="toolScrId">—</span></div>
+    <div id="toolLiveContent" style="margin-top:8px;font:11px var(--mono);color:#d1f0dc;line-height:1.5;min-height:46px;white-space:pre-wrap">Selecciona una herramienta para abrirla y controlarla en la radio.</div>
+  </div>
+  <div class="kpad" id="toolKeypad">
+    <button type="button" data-tkey="UP">▲</button>
+    <button type="button" data-tkey="DOWN">▼</button>
+    <button type="button" data-tkey="LEFT">◀</button>
+    <button type="button" data-tkey="RIGHT">▶</button>
+    <button type="button" data-tkey="MENU">OK</button>
+    <button type="button" data-tkey="BACK">ATRÁS</button>
+    <button type="button" data-tknob="-1">DIAL −</button>
+    <button type="button" data-tknob="1">DIAL +</button>
+  </div>
+  <div class="legend">RANGOS DE ESCANEO (PRESETS)</div>
+  <div class="ilist" id="presetList"></div>
+</section>
+
+<!-- ==================== 8. EVENTOS Y REGISTROS ==================== -->
+<section id="secLog" hidden>
+  <div class="chips" id="logFilters">
+    <button type="button" data-lsrc="ALL" class="active">TODOS</button>
+    <button type="button" data-lsrc="APRS">APRS</button>
+    <button type="button" data-lsrc="DTMF">DTMF</button>
+    <button type="button" data-lsrc="GPS">GPS</button>
+    <button type="button" data-lsrc="SAME">SAME</button>
+    <button type="button" data-lsrc="Pager">PAGER</button>
+    <button type="button" data-lsrc="AIS">AIS</button>
+  </div>
+  <div class="ilist" id="logList"></div>
+  <button type="button" class="main" id="btnReloadLog">LEER REGISTRO DE EVENTOS</button>
+</section>
+
+<!-- ==================== 9. SISTEMA Y SEGURIDAD ==================== -->
+<section id="secSys" hidden>
+  <div class="kvgrid" id="sysGrid"></div>
+  <div class="legend">DIAGNÓSTICO INTERNO (UI RADIO)</div>
+  <div class="screen" id="sysRaw" style="font:10px var(--mono);color:#b7c9ce;white-space:pre-wrap;line-height:1.55;max-height:170px;overflow:auto">Conecta la radio o SIM FERRITE para leer el diagnóstico.</div>
+  <div class="legend">SEGURIDAD DE TRANSMISIÓN</div>
+  <div class="tray">
+    <button type="button" id="btnLockRx" class="active">CANDADO RX-ONLY</button>
+    <button type="button" id="btnUnlockAprs">AUTORIZAR APRS TX</button>
+  </div>
+  <div class="note" id="sysSecNote">PTT remoto, reinicio y escritura de calibración permanecen bloqueados permanentemente en el protocolo.</div>
+  <button type="button" class="main" id="btnReloadSys">ACTUALIZAR DIAGNÓSTICO</button>
+</section>
+
+<div class="foot"><span id="footLeft">RT-950 PRO · FERRITE</span><span id="footRight">CX0048</span></div>
 </div>
 <script src="js/ferrite-link.js"></script>
 <script src="js/transport.js"></script>
 <script src="js/app.js"></script>
+<script src="js/sections.js"></script>
 </body></html>

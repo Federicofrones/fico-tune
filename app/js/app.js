@@ -520,6 +520,7 @@
       demoBtns.hidden = true;
       $('btnDemo').classList.remove('active');
       $('linkInfo').textContent = infoText || 'Conectado a RT-950 PRO · RX ONLY.';
+      if (window.FicoSections) window.FicoSections.refreshActiveModule();
     } else {
       // disconnected: conserva último estado del dial sin resetearlo (§3.5)
       stopDemoSignal();
@@ -613,6 +614,21 @@
 
   draw();
   renderMeter(-127);
+
+  // Exponer puente limpio para sections.js (Zonas -> abrir canal HF, acceso a adapter compartido)
+  window.FicoApp = {
+    adapter,
+    tuneDirectFromExternal(hz, m) {
+      if (linkMode === 'connected' && adapter) {
+        adapter.queueDirectFrequency(hz, m || null);
+      } else {
+        freq = hz;
+        if (m) mode = m;
+        draw();
+      }
+    },
+  };
+
   if (location.hash === '#recepcion') view(true);
   const params = new URLSearchParams(location.search);
   if (params.has('sim') && adapter) {

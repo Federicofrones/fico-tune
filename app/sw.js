@@ -1,4 +1,4 @@
-const CACHE = 'fico-tune-v1.3';
+const CACHE = 'fico-tune-v2.0';
 const ASSETS = [
   './',
   './index.html',
@@ -6,6 +6,7 @@ const ASSETS = [
   './js/ferrite-link.js',
   './js/transport.js',
   './js/app.js',
+  './js/sections.js',
   './icons/icon-180.png',
   './icons/icon-192.png',
   './icons/icon-512.png'
