@@ -107,6 +107,7 @@ input.bad{border-color:#a64133;background:#2a1d1a}
 <!-- Barra instrumental de módulo activo + acceso al Menú Ferrite -->
 <div class="navstrip">
   <div class="navcur"><span id="modTitle">HF · ONDA CORTA</span><small id="modSub">SI4732 / VFO ANALÓGICO</small></div>
+  <button type="button" class="menubtn" id="btnBleDarkQuick" hidden aria-pressed="false" title="Apagar pantalla de la radio (FerriteF BLE DARK)">LCD OFF</button>
   <button type="button" class="menubtn" id="btnMenu" aria-expanded="false" aria-controls="moduleMenu">MENÚ</button>
 </div>
 
@@ -337,6 +338,18 @@ input.bad{border-color:#a64133;background:#2a1d1a}
   <div class="kvgrid" id="sysGrid"></div>
   <div class="legend">DIAGNÓSTICO INTERNO (UI RADIO)</div>
   <div class="screen" id="sysRaw" style="font:10px var(--mono);color:#b7c9ce;white-space:pre-wrap;line-height:1.55;max-height:170px;overflow:auto">Conecta la radio o SIM FERRITE para leer el diagnóstico.</div>
+  <div class="legend">AHORRO DE PANTALLA (BLE DARK)</div>
+  <div class="tray" id="bleDarkTray">
+    <button type="button" id="btnBleDarkOff" class="active">LCD NORMAL</button>
+    <button type="button" id="btnBleDarkOn" disabled>BLE DARK (LCD OFF)</button>
+  </div>
+  <div class="note" id="bleDarkNote">En FerriteF permite apagar pantalla y teclado de la radio manteniendo recepción y control remoto (despierta con cualquier tecla física o al desconectar). En Ferrite anterior usa 0 7 4 1 = 5 s.</div>
+  <div class="legend">VELOCIDAD ENLACE BLE (LINK-15.1)</div>
+  <div class="tray" id="bleRateTray">
+    <button type="button" id="btnBleRate9600" class="active">9600 ESTÁNDAR</button>
+    <button type="button" id="btnBleRateFast" disabled>115200 RÁPIDO (×5)</button>
+  </div>
+  <div class="note" id="bleRateNote">Modo opcional BT513 a 115200 baud (desbloqueo FF31 con retorno automático a 9600 si Bluefy o el módulo no responden).</div>
   <div class="legend">SEGURIDAD DE PROTOCOLO</div>
   <div class="note" id="sysSecNote">BLOQUEO RX-ONLY PERMANENTE: PTT, balizas/mensajes APRS TX, escritura de canales/calibración, comandos y reinicio están bloqueados en la capa de enlace.</div>
   <button type="button" class="main" id="btnReloadSys">ACTUALIZAR DIAGNÓSTICO</button>
@@ -344,8 +357,8 @@ input.bad{border-color:#a64133;background:#2a1d1a}
 
 <div class="foot"><span id="footLeft">RT-950 PRO · FERRITE</span><span id="footRight">CX0048</span></div>
 </div>
-<script src="js/ferrite-link.js?v=2.1"></script>
-<script src="js/transport.js?v=2.1"></script>
-<script src="js/app.js?v=2.1"></script>
-<script src="js/sections.js?v=2.1"></script>
+<script src="js/ferrite-link.js?v=2.2"></script>
+<script src="js/transport.js?v=2.2"></script>
+<script src="js/app.js?v=2.2"></script>
+<script src="js/sections.js?v=2.2"></script>
 </body></html>

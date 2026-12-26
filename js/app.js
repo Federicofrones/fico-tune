@@ -706,6 +706,7 @@
       pin: params.get('pin') || null,
       startScreen,
       locked: params.get('locked') === '1',
+      ferriteF: params.get('legacy') !== '1',
     }).catch(() => {});
   }
 })();
