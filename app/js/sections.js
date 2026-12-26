@@ -11,63 +11,64 @@
   const FL = window.FerriteLink;
   const $ = (id) => document.getElementById(id);
 
-  // Rutas verificadas contra `ferrite/crates/ferrite-app/src/screens/nav.rs` (MENU0) y `uistate.rs` (`id(Screen)`)
+  const T = FL.SCREEN_TARGET;
+  // Rutas verificadas: directas (`target` FerriteF `OPEN_SCREEN 0x38`) + fallback legacy (`nav.rs` MENU0)
   const MODULES = {
     hf: {
       el: 'secHf', title: 'HF · ONDA CORTA', sub: 'SI4732 / VFO ANALÓGICO',
       mask: FL.SUB.UI | FL.SUB.STATE,
-      nav: { keys: ['MENU', '0', '3', '3'], fallbackKeys: null, expectedScreens: ['Hf'], label: 'HF' },
+      nav: { target: T.HF, keys: ['MENU', '0', '3', '3'], fallbackKeys: null, expectedScreens: ['Hf'], label: 'HF' },
     },
     slots: {
       el: 'secSlots', title: 'SLOTS A · B · C', sub: 'VHF · UHF · AÉREA · FM',
       mask: FL.SUB.UI | FL.SUB.STATE,
-      nav: { keys: [], fallbackKeys: null, expectedScreens: ['Home'], label: 'Inicio (Slots A·B·C)' },
+      nav: { target: T.HOME, keys: [], fallbackKeys: null, expectedScreens: ['Home'], label: 'Inicio (Slots A·B·C)' },
     },
     zones: {
       el: 'secZones', title: 'ZONAS Y CANALES', sub: 'MEMORIAS RT-950 PRO',
       mask: FL.SUB.UI | FL.SUB.STATE,
-      nav: { keys: ['MENU', '0', '2', '3'], fallbackKeys: null, expectedScreens: ['Zones', 'Browse'], label: 'Zonas' },
+      nav: { target: T.ZONES, keys: ['MENU', '0', '2', '3'], fallbackKeys: null, expectedScreens: ['Zones', 'Browse'], label: 'Zonas' },
     },
     sats: {
       el: 'secSats', title: 'SATÉLITES', sub: 'DOPPLER · TRANSPONDEDORES',
       mask: FL.SUB.UI | FL.SUB.STATE,
-      nav: { keys: ['MENU', '0', '3', '6'], fallbackKeys: null, expectedScreens: ['SatList', 'SatPass', 'SatPoint', 'SatAlarm', 'SatOptions'], label: 'Satélites' },
+      nav: { target: T.SATS, keys: ['MENU', '0', '3', '6'], fallbackKeys: null, expectedScreens: ['SatList', 'SatPass', 'SatPoint', 'SatAlarm', 'SatOptions'], label: 'Satélites' },
     },
     aprs: {
       el: 'secAprs', title: 'APRS · SOLO RX', sub: 'ESTACIONES · MENSAJES',
       mask: FL.SUB.UI | FL.SUB.STATE | FL.SUB.HEARD | FL.SUB.MSGS,
-      nav: { keys: ['MENU', '0', '5', '1'], fallbackKeys: null, expectedScreens: ['Aprs', 'AprsSent', 'Msgs', 'QuickMsgs', 'Contacts'], label: 'APRS' },
+      nav: { target: T.APRS_HEARD, keys: ['MENU', '0', '5', '1'], fallbackKeys: null, expectedScreens: ['Aprs', 'AprsSent', 'Msgs', 'QuickMsgs', 'Contacts'], label: 'APRS' },
     },
     gps: {
       el: 'secGps', title: 'GPS · RELOJ · WP', sub: 'POSICIÓN · MAIDENHEAD',
       mask: FL.SUB.UI | FL.SUB.STATE,
-      nav: { keys: ['MENU', '0', '6', '2'], fallbackKeys: null, expectedScreens: ['Gps', 'PosEntry'], label: 'GPS' },
+      nav: { target: T.GPS, keys: ['MENU', '0', '6', '2'], fallbackKeys: null, expectedScreens: ['Gps', 'PosEntry'], label: 'GPS' },
     },
     tools: {
       el: 'secTools', title: 'HERRAMIENTAS', sub: 'SCOPE · CONTADOR · ESCÁNER',
       mask: FL.SUB.UI | FL.SUB.STATE,
-      nav: { keys: ['MENU', '0', '3', '8'], fallbackKeys: null, expectedScreens: ['Favorites', 'Scope', 'Counter', 'ToneSearch', 'Sstv', 'RxActivity', 'Scan', 'ScanLists'], label: 'Herramientas' },
+      nav: { target: T.FAVORITES, keys: ['MENU', '0', '3', '8'], fallbackKeys: null, expectedScreens: ['Favorites', 'Scope', 'Counter', 'ToneSearch', 'Sstv', 'RxActivity', 'Scan', 'ScanLists'], label: 'Herramientas' },
     },
     log: {
       el: 'secLog', title: 'REGISTRO DE EVENTOS', sub: 'APRS · DTMF · SAME · GPS',
       mask: FL.SUB.UI | FL.SUB.STATE | FL.SUB.LOG,
-      nav: { keys: ['MENU', '0', '4', '1'], fallbackKeys: null, expectedScreens: ['Log'], label: 'Eventos' },
+      nav: { target: T.LOG, keys: ['MENU', '0', '4', '1'], fallbackKeys: null, expectedScreens: ['Log'], label: 'Eventos' },
     },
     sys: {
       el: 'secSys', title: 'SISTEMA Y RADIO', sub: 'FICO SYSTEM INFO · RX ONLY',
       mask: FL.SUB.UI | FL.SUB.STATE,
-      nav: { keys: ['MENU', '0', '9', '9', '5'], fallbackKeys: ['MENU', '0', '9', '8'], expectedScreens: ['Info', 'Status', 'Link'], label: 'Sistema' },
+      nav: { target: T.SYS_INFO, keys: ['MENU', '0', '9', '9', '5'], fallbackKeys: ['MENU', '0', '9', '8'], expectedScreens: ['Info', 'Status', 'Link'], label: 'Sistema' },
     },
   };
 
-  // Herramientas individuales con su ruta y pantalla confirmada exacta
+  // Herramientas individuales con su target directo FerriteF + ruta legacy y pantalla confirmada exacta
   const TOOL_SPECS = {
-    scope:   { keys: ['MENU', '0', '3', '1', '6'], expectedScreens: ['Scope'], label: 'Espectro (Band Scope)' },
-    counter: { keys: ['MENU', '0', '3', '2'],      expectedScreens: ['Counter'], label: 'Contador de Frecuencia' },
-    tone:    { keys: ['MENU', '0', '3', '5'],      expectedScreens: ['ToneSearch'], label: 'Buscador de Tonos' },
-    sstv:    { keys: ['MENU', '0', '3', '7'],      expectedScreens: ['Sstv'], label: 'SSTV' },
-    rxlog:   { keys: ['MENU', '0', '3', '9'],      expectedScreens: ['RxActivity'], label: 'Log RX FICO' },
-    favs:    { keys: ['MENU', '0', '3', '8'],      expectedScreens: ['Favorites'], label: 'Favoritos' },
+    scope:   { target: T.SCOPE,       keys: ['MENU', '0', '3', '1', '6'], expectedScreens: ['Scope'], label: 'Espectro (Band Scope)' },
+    counter: { target: T.COUNTER,     keys: ['MENU', '0', '3', '2'],      expectedScreens: ['Counter'], label: 'Contador de Frecuencia' },
+    tone:    { target: T.TONE_SEARCH, keys: ['MENU', '0', '3', '5'],      expectedScreens: ['ToneSearch'], label: 'Buscador de Tonos' },
+    sstv:    { target: T.SSTV,        keys: ['MENU', '0', '3', '7'],      expectedScreens: ['Sstv'], label: 'SSTV' },
+    rxlog:   { target: T.RX_ACTIVITY, keys: ['MENU', '0', '3', '9'],      expectedScreens: ['RxActivity'], label: 'Log RX FICO' },
+    favs:    { target: T.FAVORITES,   keys: ['MENU', '0', '3', '8'],      expectedScreens: ['Favorites'], label: 'Favoritos' },
   };
 
   // Mapeo pantalla física de la radio -> sección en el celular (solo pantallas estables, nunca menús transitorios)
@@ -210,7 +211,7 @@
 
   function navSpecForMod(modId) {
     if (modId === 'aprs' && aprsSubTab === 'msgs') {
-      return { keys: ['MENU', '0', '5', '2'], fallbackKeys: null, expectedScreens: ['Msgs', 'QuickMsgs'], label: 'Mensajes APRS' };
+      return { target: T.APRS_MSGS, keys: ['MENU', '0', '5', '2'], fallbackKeys: null, expectedScreens: ['Msgs', 'QuickMsgs'], label: 'Mensajes APRS' };
     }
     return MODULES[modId].nav;
   }
@@ -580,10 +581,22 @@
 
     const passWrap = $('satPassList');
     if (onSatScreen && ui.rows && ui.rows.length) {
-      passWrap.innerHTML = ui.rows.map((r) => `<div class="iitem${r.sel ? ' sel' : ''}">
+      passWrap.innerHTML = ui.rows.map((r, idx) => `<div class="iitem${r.sel ? ' sel' : ''}" data-satrow="${idx}" style="cursor:pointer">
         <div class="iitem-main"><div class="iitem-title">${esc(r.name)}</div></div>
         <div class="iitem-freq" style="font-size:11px">${esc(r.value)}</div>
       </div>`).join('');
+      passWrap.querySelectorAll('[data-satrow]').forEach((el) => {
+        el.onclick = async () => {
+          const ad = getAdapter();
+          if (!isConnected() || !ad || !ad.hasFerriteF) return;
+          try {
+            await ad.satSet({ open: true, row: +el.dataset.satrow, view: 1 });
+            renderSats();
+          } catch (err) {
+            if (getApp()) getApp().showSyncBanner('error', `Error pase SAT: ${err.message}`);
+          }
+        };
+      });
     } else {
       passWrap.innerHTML = `<div class="empty">${isDemo() ? 'En BLE real o SIM, al entrar en Satélites la radio abre MENU 0 3 6 y lista aquí los pases en vivo.' : 'Sin lista de pases activa en la pantalla de la radio.'}</div>`;
     }
@@ -604,15 +617,34 @@
   $('secSats').querySelectorAll('[data-satkey]').forEach((b) => {
     b.onclick = async () => {
       if (!isConnected()) return;
-      try { await getAdapter().sendKey(b.dataset.satkey); renderSats(); } catch (err) {
-        if (getApp()) getApp().showSyncBanner('error', `Error tecla SAT: ${err.message}`);
+      const ad = getAdapter(), k = b.dataset.satkey;
+      try {
+        if (ad.hasFerriteF) {
+          const rows = store.lastUi?.rows || [];
+          const curIdx = Math.max(0, rows.findIndex((r) => r.sel));
+          if (k === 'MENU') await ad.satSet({ open: true, view: 1 });
+          else if (k === 'BACK') await ad.satSet({ open: true, view: 0 });
+          else if (k === 'UP' && rows.length) await ad.satSet({ open: true, row: (curIdx + rows.length - 1) % rows.length });
+          else if (k === 'DOWN' && rows.length) await ad.satSet({ open: true, row: (curIdx + 1) % rows.length });
+          else await ad.sendKey(k);
+        } else {
+          await ad.sendKey(k);
+        }
+        renderSats();
+      } catch (err) {
+        if (getApp()) getApp().showSyncBanner('error', `Error SAT: ${err.message}`);
       }
     };
   });
   $('secSats').querySelectorAll('[data-satknob]').forEach((b) => {
     b.onclick = async () => {
       if (!isConnected()) return;
-      try { await getAdapter().sendKnob(+b.dataset.satknob); renderSats(); } catch (err) {
+      const ad = getAdapter(), d = +b.dataset.satknob;
+      try {
+        if (ad.hasFerriteF) await ad.satSet({ open: true, trimDelta: d });
+        else await ad.sendKnob(d);
+        renderSats();
+      } catch (err) {
         if (getApp()) getApp().showSyncBanner('error', `Error trim SAT: ${err.message}`);
       }
     };
@@ -809,15 +841,85 @@
   });
   $('btnReloadLog').onclick = () => selectModule('log', { source: 'user', forceNav: true });
 
+  function renderBleDarkUi(st) {
+    const ad = getAdapter();
+    const supported = !!(st ? st.supported : (ad && ad.connected && ad.hasFerriteF));
+    const active = !!(st ? st.bleDark : (ad && ad.bleDarkState && ad.bleDarkState.bleDark));
+    const quick = $('btnBleDarkQuick');
+    if (quick) {
+      quick.hidden = !supported;
+      quick.classList.toggle('active', active);
+      quick.textContent = active ? 'LCD ON' : 'LCD OFF';
+      quick.setAttribute('aria-pressed', String(active));
+    }
+    const bOn = $('btnBleDarkOn'), bOff = $('btnBleDarkOff'), note = $('bleDarkNote');
+    if (bOn && bOff) {
+      bOn.disabled = !supported;
+      bOff.disabled = !supported && isConnected();
+      bOn.classList.toggle('active', supported && active);
+      bOff.classList.toggle('active', !active);
+    }
+    if (note) {
+      if (!isConnected()) {
+        note.textContent = 'En FerriteF permite apagar pantalla y teclado de la radio manteniendo recepción y control remoto (despierta con cualquier tecla física o al desconectar). En Ferrite anterior usa 0 7 4 1 = 5 s.';
+      } else if (!supported) {
+        note.textContent = 'Firmware Ferrite anterior detectado (sin BLE DARK): configurá 0 7 4 1 = 5 s, 0 7 4 4 = Keys y 0 7 4 5 = Off en la radio para minimizar pantalla encendida.';
+      } else if (active) {
+        note.textContent = 'BLE DARK ACTIVO: LCD en reposo (SLPIN) y retroiluminación en 0 % durante control remoto. Cualquier tecla física, botón LCD ON o desconexión (> 15 s) reactiva la pantalla.';
+      } else {
+        note.textContent = 'FerriteF detectado: activá BLE DARK para apagar pantalla y teclado de la radio durante sesiones BLE largas.';
+      }
+    }
+  }
+
+  async function toggleBleDark(enable) {
+    const ad = getAdapter();
+    if (!ad || !ad.connected || !ad.hasFerriteF) return;
+    try {
+      await ad.setBleDark(enable);
+    } catch (err) {
+      if (getApp()) getApp().showSyncBanner('error', `BLE DARK: ${err.message}`);
+    }
+  }
+
+  if ($('btnBleDarkQuick')) $('btnBleDarkQuick').onclick = () => toggleBleDark(!(getAdapter()?.bleDarkState?.bleDark));
+  if ($('btnBleDarkOn')) $('btnBleDarkOn').onclick = () => toggleBleDark(true);
+  if ($('btnBleDarkOff')) $('btnBleDarkOff').onclick = () => toggleBleDark(false);
+
+  function renderBleRateUi(rate) {
+    const ad = getAdapter();
+    const r = rate || (ad ? ad.bleRate : FL.BT_BAUD_STD);
+    const live = isConnected();
+    const fast = r >= FL.BT_BAUD_FAST;
+    const bStd = $('btnBleRate9600'), bFast = $('btnBleRateFast'), note = $('bleRateNote');
+    if (bStd && bFast) {
+      bStd.disabled = !live;
+      bFast.disabled = !live;
+      bStd.classList.toggle('active', !fast);
+      bFast.classList.toggle('active', live && fast);
+    }
+    if (note) {
+      note.textContent = !live
+        ? 'Modo opcional BT513 a 115200 baud (desbloqueo FF31 con retorno automático a 9600 si Bluefy o el módulo no responden).'
+        : fast
+          ? 'BLE RÁPIDO ACTIVO (115200 baud · ~1.4 KB/s, ×5 sobre 9600). Lecturas STREAM aceleradas.'
+          : 'BLE estándar activo (9600 baud · ~282 B/s). Pulsá 115200 RÁPIDO para probar el modo de alta velocidad BT513.';
+    }
+  }
+  if ($('btnBleRate9600')) $('btnBleRate9600').onclick = () => getAdapter()?.setBleFast(false).catch(() => {});
+  if ($('btnBleRateFast')) $('btnBleRateFast').onclick = () => getAdapter()?.setBleFast(true).catch(() => {});
+
   // ---- 9. SISTEMA Y SEGURIDAD (RX-ONLY PERMANENTE) ----
   function renderSys() {
     const lm = getLinkMode();
+    const ad = getAdapter();
     const st = currentState()?.radio;
     const inf = isDemo()
       ? { version: 'DEMO LOCAL', callsign: 'CX0048', channels: DEMO_DATA.channels.length, zones: DEMO_DATA.zones.length, presets: DEMO_DATA.presets.length, build: 'rx' }
-      : (store.sysDiag?.info || getAdapter()?.radioInfo || { version: '—', callsign: '—', channels: 0, zones: 0, presets: 0, build: 'rx' });
-    const linkLabel = lm === 'connected' ? 'BLE REAL · RT-950'
-      : lm === 'sim' ? 'SIM BLE (LOCAL)'
+      : (store.sysDiag?.info || ad?.radioInfo || { version: '—', callsign: '—', channels: 0, zones: 0, presets: 0, build: 'rx' });
+    const protoTag = ad?.hasFerriteF ? 'FERRITEF' : 'LEGACY';
+    const linkLabel = lm === 'connected' ? `BLE REAL · ${protoTag}`
+      : lm === 'sim' ? `SIM BLE · ${protoTag}`
       : lm === 'demo' ? 'MODO DEMO'
       : 'DESCONECTADO';
     const battTxt = st ? `${st.batteryPct}% · ${(st.batteryMv / 1000).toFixed(2)} V` : '—';
@@ -837,6 +939,8 @@
     } else if (store.lastUi && store.lastUi.lines) {
       $('sysRaw').textContent = store.lastUi.lines.join('\n');
     }
+    renderBleDarkUi();
+    renderBleRateUi();
   }
 
   $('btnReloadSys').onclick = () => selectModule('sys', { source: 'user', forceNav: true });
@@ -886,6 +990,9 @@
       store.log.unshift(entry);
       if (activeMod === 'log') renderLog();
     };
+
+    ad.onBleDark = (st) => renderBleDarkUi(st);
+    ad.onBleRate = (r) => renderBleRateUi(r);
   }
 
   wireAdapter();

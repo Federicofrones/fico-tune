@@ -25,12 +25,19 @@
     USED: 0x15,
     SLOT: 0x16,
     READ_MANY: 0x17,
+    STREAM: 0x19,
+    STREAM_MORE: 0x1A,
+    BAUD: 0x20,
     KEY: 0x30,
     MORE: 0x32,
     UI: 0x33,
     STATE: 0x34,
     TUNE: 0x35,
     PHONE_POS: 0x37,
+    OPEN_SCREEN: 0x38,
+    HF_SET: 0x39,
+    BLE_DARK: 0x3A,
+    SAT_SET: 0x3B,
     LOG_READ: 0x40,
     SUBSCRIBE: 0x50,
     EVENT: 0x51,
@@ -80,9 +87,42 @@
 
   const SAFE_OUT_TYPES = new Set([
     MSG.HELLO, MSG.INFO, MSG.AUTH, MSG.READ, MSG.USED, MSG.SLOT, MSG.READ_MANY,
-    MSG.KEY, MSG.MORE, MSG.UI, MSG.STATE, MSG.TUNE, MSG.PHONE_POS, MSG.LOG_READ,
-    MSG.SUBSCRIBE, MSG.HEARD, MSG.MSGS, MSG.CLOCK,
+    MSG.STREAM, MSG.BAUD,
+    MSG.KEY, MSG.MORE, MSG.UI, MSG.STATE, MSG.TUNE, MSG.PHONE_POS,
+    MSG.OPEN_SCREEN, MSG.HF_SET, MSG.BLE_DARK, MSG.SAT_SET,
+    MSG.LOG_READ, MSG.SUBSCRIBE, MSG.HEARD, MSG.MSGS, MSG.CLOCK,
   ]);
+
+  const SAT_MASK = Object.freeze({
+    OPEN: 1, ROW: 2, VIEW: 4, TRIM_DELTA: 8, TRIM_RESET: 16, TP: 32,
+  });
+  const SAT_STATE_NAMES = ['none', 'no-clock', 'no-position', 'busy', 'ready'];
+
+  const CAPS = Object.freeze({ LZ: 1, AUDIO: 2, LINE_CMDS: 4, FERRITEF: 8 });
+
+  const SCREEN_TARGET = Object.freeze({
+    HOME: 0, HF: 1, ZONES: 2, SATS: 3, APRS_HEARD: 4, APRS_MSGS: 5, GPS: 6,
+    FAVORITES: 7, SCOPE: 8, COUNTER: 9, TONE_SEARCH: 10, SSTV: 11, RX_ACTIVITY: 12,
+    LOG: 13, SYS_INFO: 14, ABOUT: 15, STATUS: 16,
+  });
+
+  const HF_MASK = Object.freeze({
+    FREQ: 1, MODE: 2, STEP: 4, BW: 8, OPEN: 16, STEP_DELTA: 32,
+    FLAG_SSB_PATCH: 1, FLAG_CHIP1: 2, FLAG_LOADING: 4,
+  });
+
+  const HF_MODE_TO_ID = Object.freeze({ FM: 0, AM: 2, USB: 3, LSB: 4, CW: 5 });
+  const HF_ID_TO_MODE = Object.freeze({ 0: 'FM', 2: 'AM', 3: 'USB', 4: 'LSB', 5: 'CW' });
+  const HF_STEPS_TABLE = [
+    [1000, 5000, 9000, 10000],
+    [10, 50, 100, 1000],
+    [5000, 10000, 12500, 25000],
+  ];
+  const HF_BW_TABLE = [
+    ['6.0', '4.0', '3.0', '2.0'],
+    ['3.0', '2.2', '1.2', '0.5'],
+    ['Wide', 'Narrow'],
+  ];
 
   const STATUS_NAMES = [
     'ok', 'bad frame', 'unknown type', 'bad argument', 'refused',
@@ -117,8 +157,13 @@
 
   const BLE_SERVICE_UUID = '0000ffe0-0000-1000-8000-00805f9b34fb';
   const BLE_CHAR_UUID = '0000ffe1-0000-1000-8000-00805f9b34fb';
+  const BLE_CTRL_SERVICE_UUID = '0000ff30-0000-1000-8000-00805f9b34fb';
+  const BLE_CTRL_CHAR_UUID = '0000ff31-0000-1000-8000-00805f9b34fb';
+  const BT_BAUD_STD = 9600;
+  const BT_BAUD_FAST = 115200;
   const BLE_CHUNK = 20;
   const BLE_PACE_MS = 25;
+  const BLE_PACE_FAST_MS = 8;
   const QUIET_MS = 5000;
 
   const enc = new TextEncoder();
@@ -667,6 +712,9 @@
       this.lv = new LiveViewDecoder();
       this.stateCache = null;
       this.lateRepliesIgnored = 0;
+      this.streamWait = null;
+      this.useStream = true;
+      this.streamUsedCount = 0;
 
       this.onLiveUi = null;
       this.onLiveState = null;
@@ -682,8 +730,45 @@
       for (const f of this.deframer.push(u8)) {
         if (f.ty === MSG.EVENT) { this._handleEvent(f.payload); continue; }
         if (!(f.ty & ANSWER)) continue;
+        const baseTy = f.ty & 0x7F;
+        // LINK-50: STREAM_MORE (0x1A | 0x80) y STREAM (0x19 | 0x80) en ráfaga consecutiva
+        if (this.streamWait && (baseTy === MSG.STREAM_MORE || baseTy === MSG.STREAM)) {
+          const sw = this.streamWait;
+          if (f.seq !== sw.wantSeq) {
+            this.streamWait = null;
+            clearTimeout(sw.timer);
+            sw.reject(new Error(`Brecha de secuencia en STREAM (esperado ${sw.wantSeq}, recibido ${f.seq})`));
+            continue;
+          }
+          const st = f.payload[0];
+          const rest = f.payload.slice(1);
+          if (st !== 0) {
+            this.streamWait = null;
+            clearTimeout(sw.timer);
+            sw.reject(new RadioError(st, rest));
+            continue;
+          }
+          sw.chunks.push(rest);
+          sw.wantSeq = (sw.wantSeq + 1) & 0xFF;
+          clearTimeout(sw.timer);
+          if (baseTy === MSG.STREAM) {
+            this.streamWait = null;
+            this.seq = sw.wantSeq;
+            sw.resolve(sw.chunks);
+          } else {
+            sw.timer = setTimeout(() => {
+              if (this.streamWait === sw) {
+                this.streamWait = null;
+                const e = new Error('Tiempo agotado en STREAM');
+                e.isTimeout = true;
+                sw.reject(e);
+              }
+            }, sw.timeout);
+          }
+          continue;
+        }
         const w = this.waiting.get(f.seq);
-        if (w && w.ty === (f.ty & 0x7F)) {
+        if (w && w.ty === baseTy) {
           this.waiting.delete(f.seq);
           clearTimeout(w.timer);
           w.resolve({ status: f.payload[0], rest: f.payload.slice(1) });
@@ -786,7 +871,11 @@
       const [version, bIdx] = lenStr(r, 3);
       const bByte = r.length > bIdx ? r[bIdx] : 0;
       const caps = r.length > bIdx + 1 ? r[bIdx + 1] : 0;
-      return { protocol: r[0], maxPayload: r[1], mayGo: !!r[2], version, build: BUILDS[bByte & 0x7F] || 'unknown', caps };
+      return {
+        protocol: r[0], maxPayload: r[1], mayGo: !!r[2], version,
+        build: BUILDS[bByte & 0x7F] || 'unknown', caps,
+        hasFerriteF: !!(caps & CAPS.FERRITEF),
+      };
     }
 
     async auth(pin) {
@@ -829,7 +918,61 @@
       return this.ok(MSG.TUNE, p);
     }
 
+    /** LINK-50: solicita STREAM (0x19) para recibir todas las páginas seguidas sin ida y vuelta MORE por bloque. */
+    stream(innerTy, payload = [], timeout = 6000) {
+      const run = async () => {
+        if (this.closed) throw new Error('Sesión BLE cerrada');
+        if (performance.now() - this.sentAt >= QUIET_MS) await this.sync();
+        this.seq = (this.seq + 1) & 0xFF;
+        const startSeq = this.seq;
+        const wire = buildFrame(MSG.STREAM, startSeq, [innerTy, ...payload]);
+        this.sentAt = performance.now();
+        return new Promise((resolve, reject) => {
+          const sw = {
+            wantSeq: startSeq, chunks: [], timeout, resolve, reject, timer: null,
+          };
+          sw.timer = setTimeout(() => {
+            if (this.streamWait === sw) {
+              this.streamWait = null;
+              const e = new Error(`Tiempo agotado en STREAM(0x${innerTy.toString(16)})`);
+              e.isTimeout = true;
+              reject(e);
+            }
+          }, timeout);
+          this.streamWait = sw;
+          this.port.write(wire).catch((err) => {
+            if (this.streamWait === sw) this.streamWait = null;
+            clearTimeout(sw.timer);
+            reject(err);
+          });
+        });
+      };
+      const p = this.chain.then(run, run);
+      this.chain = p.catch(() => {});
+      return p;
+    }
+
     async readMany(what, first = 0, count = 256, maxItems = 120) {
+      if (this.useStream) {
+        try {
+          const pages = await this.stream(MSG.READ_MANY, [what, ...putU16(first), ...putU16(Math.min(count, 0xFFFF))], 6500);
+          this.streamUsedCount++;
+          const out = [];
+          for (const a of pages) {
+            let o = 2;
+            while (o + 3 <= a.length && out.length < maxItems) {
+              const i = u16le(a, o), len = a[o + 2];
+              out.push([i, a.slice(o + 3, o + 3 + len)]);
+              o += 3 + len;
+            }
+            if (out.length >= maxItems) break;
+          }
+          return out;
+        } catch (err) {
+          if (err && err.name === 'RadioError' && err.status === 2) this.useStream = false;
+          // Fallback automático a paginado clásico
+        }
+      }
       const out = [];
       let cur = first;
       const end = first + count;
@@ -928,6 +1071,15 @@
     }
 
     async uiText(what = 0, timeout = 5500) {
+      if (this.useStream && what !== 2) {
+        try {
+          const pages = await this.stream(MSG.UI, [what], timeout);
+          this.streamUsedCount++;
+          return pages.map((r) => dec.decode(Uint8Array.from(r.slice(1)))).join('');
+        } catch (err) {
+          if (err && err.name === 'RadioError' && err.status === 2) this.useStream = false;
+        }
+      }
       const out = [];
       let rest = await this.ok(MSG.UI, [what], 3000, timeout);
       for (;;) {
@@ -947,6 +1099,110 @@
     async ui(timeout = 5500) { return parseUi(await this.uiText(0, timeout)); }
     async radioInfoText() { return this.uiText(4); }
 
+    /** FerriteF `OPEN_SCREEN (0x38)`: salto directo de pantalla en 1 trama sin simular teclas. */
+    async openScreen(target, timeout = 3500) {
+      const r = await this.ok(MSG.OPEN_SCREEN, [target & 0xFF], 1500, timeout);
+      const [screenId] = lenStr(r, 1);
+      return { target: r[0], screenId };
+    }
+
+    /** FerriteF `HF_SET (0x39)`: ajuste HF directo RX-ONLY en 1 trama con lectura confirmada (13 B). */
+    async hfSet(opts = {}, timeout = 3500) {
+      let mask = 0;
+      const p = [0];
+      if (opts.freqHz !== undefined) {
+        mask |= HF_MASK.FREQ;
+        p.push(...putU32(Math.round(opts.freqHz / 10)));
+      }
+      if (opts.mode !== undefined) {
+        const mid = typeof opts.mode === 'number' ? opts.mode : HF_MODE_TO_ID[String(opts.mode).toUpperCase()];
+        if (mid === undefined) throw new Error(`Modo HF desconocido: ${opts.mode}`);
+        mask |= HF_MASK.MODE;
+        p.push(mid & 0xFF);
+      }
+      if (opts.stepIdx !== undefined) {
+        mask |= HF_MASK.STEP;
+        p.push(opts.stepIdx & 3);
+      }
+      if (opts.bwIdx !== undefined) {
+        mask |= HF_MASK.BW;
+        p.push(opts.bwIdx & 3);
+      }
+      if (opts.open) mask |= HF_MASK.OPEN;
+      if (opts.stepDelta !== undefined && opts.stepDelta !== 0) {
+        const d = Math.max(-20, Math.min(20, Math.trunc(opts.stepDelta)));
+        mask |= HF_MASK.STEP_DELTA;
+        p.push(d & 0xFF);
+      }
+      p[0] = mask;
+      const r = await this.ok(MSG.HF_SET, mask === 0 ? [] : p, 1500, timeout);
+      const inHf = !!r[0];
+      const freqHz = u32le(r, 1) * 10;
+      const modeId = r[5] || 2;
+      const mode = HF_ID_TO_MODE[modeId] || 'AM';
+      const stepIdx = r[6] || 0;
+      const bwIdx = r[7] || 0;
+      const flags = r[8] || 0;
+      const rssiDbm = i16le(r, 9);
+      const snr = r[11] || 0;
+      const loadingPct = r[12] ?? 255;
+      const rxKind = freqHz >= 18000000 ? 2 : (['USB', 'LSB', 'CW'].includes(mode) ? 1 : 0);
+      const stepHz = HF_STEPS_TABLE[rxKind][stepIdx % 4];
+      const bw = HF_BW_TABLE[rxKind][bwIdx % HF_BW_TABLE[rxKind].length];
+      return {
+        inHf, freqHz, mode, modeId, stepIdx, stepHz, bwIdx, bw,
+        ssbPatch: !!(flags & HF_MASK.FLAG_SSB_PATCH),
+        chip1: !!(flags & HF_MASK.FLAG_CHIP1),
+        loading: !!(flags & HF_MASK.FLAG_LOADING),
+        rssiDbm, snr, loadingPct,
+      };
+    }
+
+    /** FerriteF `BLE_DARK (0x3A)`: mantiene pantalla y teclado apagados durante control remoto BLE. */
+    async bleDark(enable = undefined, timeout = 3500) {
+      const payload = enable === undefined ? [] : [enable ? 1 : 0];
+      const r = await this.ok(MSG.BLE_DARK, payload, 1500, timeout);
+      return { bleDark: !!r[0], screenDark: !!r[1], backlightPct: r[2] || 0 };
+    }
+
+    /** FerriteF `SAT_SET (0x3B)`: selección directa de pase satelital, vista y trim Doppler en 1 trama RX-ONLY. */
+    async satSet(opts = {}, timeout = 3500) {
+      let mask = 0;
+      const p = [0];
+      if (opts.open) mask |= SAT_MASK.OPEN;
+      if (opts.row !== undefined) { mask |= SAT_MASK.ROW; p.push(opts.row & 0xFF); }
+      if (opts.view !== undefined) { mask |= SAT_MASK.VIEW; p.push(opts.view & 3); }
+      if (opts.trimDelta !== undefined && opts.trimDelta !== 0) {
+        const d = Math.max(-50, Math.min(50, Math.trunc(opts.trimDelta)));
+        mask |= SAT_MASK.TRIM_DELTA;
+        p.push(d & 0xFF);
+      }
+      if (opts.trimReset) mask |= SAT_MASK.TRIM_RESET;
+      if (opts.tp !== undefined) { mask |= SAT_MASK.TP; p.push(opts.tp & 0xFF); }
+      p[0] = mask;
+      const r = await this.ok(MSG.SAT_SET, mask === 0 ? [] : p, 1500, timeout);
+      const [name] = lenStr(r, 19);
+      return {
+        inSat: !!r[0],
+        page: r[1] || 0, // 0=SatList, 1=SatPass, 2=SatPoint
+        state: SAT_STATE_NAMES[r[2] || 0] || 'none',
+        passes: r[3] || 0,
+        sel: r[4] || 0,
+        satIdx: r[5] || 0,
+        tpIdx: r[6] || 0,
+        trimHz: i16le(r, 7) * 10,
+        downHz: u32le(r, 9) * 10,
+        upHz: u32le(r, 13) * 10,
+        toneHz: u16le(r, 17) / 10,
+        name,
+      };
+    }
+
+    /** LINK-15.1: negocia velocidad UART Bluetooth (`9600` o `115200`). */
+    async setBaud(rate, timeout = 3000) {
+      return this.ok(MSG.BAUD, putU32(rate), 500, timeout);
+    }
+
     async subscribe(mask, gap100ms = 5, renew = false) {
       if (!renew && (mask & SUB.UI)) this.lv.reset();
       return this.ok(MSG.SUBSCRIBE, [mask & 0xFF, gap100ms & 0xFF, renew ? SUB.RENEW : 0]);
@@ -954,6 +1210,11 @@
 
     close() {
       this.closed = true;
+      if (this.streamWait) {
+        clearTimeout(this.streamWait.timer);
+        this.streamWait.reject(new Error('Conexión BLE cerrada'));
+        this.streamWait = null;
+      }
       for (const w of this.waiting.values()) {
         clearTimeout(w.timer);
         if (w.reject) w.reject(new Error('Conexión BLE cerrada'));
@@ -963,9 +1224,12 @@
   }
 
   window.FerriteLink = Object.freeze({
-    PROTOCOL, MAX_PAYLOAD, ANSWER, MSG, WHAT, TUNE_OP, SLOT_MASK, SLOT_RX_SAFE_MASK, STATE_FLAG,
+    PROTOCOL, MAX_PAYLOAD, ANSWER, MSG, CAPS, SCREEN_TARGET, HF_MASK, SAT_MASK,
+    HF_MODE_TO_ID, HF_ID_TO_MODE, HF_STEPS_TABLE, HF_BW_TABLE,
+    WHAT, TUNE_OP, SLOT_MASK, SLOT_RX_SAFE_MASK, STATE_FLAG,
     KEY_CODES, KEY_ACT, KNOB, SUB, MODES_ALL, POWER_NAMES, LOG_SOURCES,
-    BLE_SERVICE_UUID, BLE_CHAR_UUID, BLE_CHUNK, BLE_PACE_MS, QUIET_MS,
+    BLE_SERVICE_UUID, BLE_CHAR_UUID, BLE_CTRL_SERVICE_UUID, BLE_CTRL_CHAR_UUID,
+    BT_BAUD_STD, BT_BAUD_FAST, BLE_CHUNK, BLE_PACE_MS, BLE_PACE_FAST_MS, QUIET_MS,
     RxOnlyFirewallError, RadioError, assertRxOnlySafe,
     crc16, cobsEncode, cobsDecode, buildFrame, parseFrame, Deframer, LiveViewDecoder,
     parseStateRecord, parseChannelRecord, parseZoneRecord, parsePresetRecord,

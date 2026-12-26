@@ -24,9 +24,10 @@
 
   class WebBlePort {
     constructor() {
-      this.onData = null; this.onClose = null; this.device = null; this.ch = null;
-      this._q = Promise.resolve(); this._lastChunkAt = 0;
+      this.onData = null; this.onClose = null; this.device = null; this.ch = null; this.ctrlCh = null;
+      this._q = Promise.resolve(); this._lastChunkAt = 0; this.paceMs = FL.BLE_PACE_MS;
     }
+    setPace(ms) { this.paceMs = Math.max(4, ms); }
     async connect() {
       if (!navigator.bluetooth) {
         throw new Error(isIOSDevice()
@@ -35,12 +36,18 @@
       }
       this.device = await navigator.bluetooth.requestDevice({
         filters: [{ services: [0xFFE0] }],
-        optionalServices: [FL.BLE_SERVICE_UUID],
+        optionalServices: [FL.BLE_SERVICE_UUID, FL.BLE_CTRL_SERVICE_UUID],
       });
       this.device.addEventListener('gattserverdisconnected', () => { if (this.onClose) this.onClose(); });
       const server = await this.device.gatt.connect();
       const svc = await server.getPrimaryService(0xFFE0);
       this.ch = await svc.getCharacteristic(0xFFE1);
+      try {
+        const ctrlSvc = await server.getPrimaryService(FL.BLE_CTRL_SERVICE_UUID);
+        this.ctrlCh = await ctrlSvc.getCharacteristic(FL.BLE_CTRL_CHAR_UUID);
+      } catch {
+        this.ctrlCh = null;
+      }
       this.ch.addEventListener('characteristicvaluechanged', (e) => {
         const v = e.target.value;
         if (this.onData) this.onData(new Uint8Array(v.buffer, v.byteOffset, v.byteLength).slice());
@@ -48,11 +55,23 @@
       await this.ch.startNotifications();
       return this.device.name || 'RT-950 PRO';
     }
+    /** LINK-15.1: desbloqueo BT513 a 115200 baud sobre FF31 con escritura con respuesta. */
+    async unlockFast115200() {
+      if (!this.ctrlCh) return false;
+      const buf = new Uint8Array(20);
+      buf[0] = 0x3F; buf[1] = 0x3F; buf[2] = 0x3F; buf[3] = 0x3F; buf[4] = 0x02;
+      if (typeof crypto !== 'undefined' && crypto.getRandomValues) crypto.getRandomValues(buf.subarray(5));
+      else for (let i = 5; i < 20; i++) buf[i] = Math.floor(Math.random() * 256);
+      if (this.ctrlCh.writeValueWithResponse) await this.ctrlCh.writeValueWithResponse(buf);
+      else await this.ctrlCh.writeValue(buf);
+      await FL.sleep(220); // dejar drenar eco `!!!!` del módulo antes del HELLO de prueba
+      return true;
+    }
     write(bytes) {
       const run = async () => {
         for (let i = 0; i < bytes.length; i += FL.BLE_CHUNK) {
           const elapsed = performance.now() - this._lastChunkAt;
-          if (elapsed < FL.BLE_PACE_MS) await FL.sleep(FL.BLE_PACE_MS - elapsed);
+          if (elapsed < this.paceMs) await FL.sleep(this.paceMs - elapsed);
           const part = bytes.slice(i, i + FL.BLE_CHUNK);
           if (this.ch.writeValueWithoutResponse) await this.ch.writeValueWithoutResponse(part);
           else await this.ch.writeValue(part);
@@ -134,16 +153,23 @@
       this.rx = new FL.Deframer();
       this.pin = opts.pin || null;
       this.authed = !this.pin;
+      this.ferriteF = opts.ferriteF !== false;
       this.screen = opts.startScreen || (opts.startInHf ? 'Hf' : 'Home');
       this.menuSeq = '';
       this.locked = !!opts.locked;
       this.toast = null;
+      this.bleDark = false;
+      this.screenDark = false;
+      this.ssbPatch = opts.ssbPatch !== false;
+      this.btBaud = FL.BT_BAUD_STD;
+      this.paceMs = FL.BLE_PACE_MS;
 
       // Inyección de fallos / pruebas locales
       this.extraDelayMs = opts.delayMs || 0;
       this.lateReplyMs = 0;
       this.dropReplies = 0;
       this.keyFramesReceived = [];
+      this.directOpsReceived = [];
       this.menuTransitions = 0;
 
       // Estado de pantallas
@@ -231,15 +257,29 @@
 
     // ---- Métodos para simular botones físicos de la radio y condiciones extremas en pruebas ----
     simulatePhysicalScreen(screenId) {
+      this.bleDark = false;
+      this.screenDark = false;
       this.screen = screenId;
       this.menuSeq = '';
       if (this.authed && (this.subMask & FL.SUB.UI)) this._pushLiveViewFull();
     }
     simulatePhysicalKnob(steps) {
+      if (this.bleDark || this.screenDark) {
+        this.bleDark = false;
+        this.screenDark = false;
+        if (this.authed && (this.subMask & FL.SUB.UI)) this._pushLiveViewFull();
+        return; // primera interacción física despierta pantalla y se consume (igual que lib.rs)
+      }
       this._handleKey(FL.KNOB, steps & 0xFF, true);
       if (this.authed && (this.subMask & FL.SUB.UI)) this._pushLiveViewFull();
     }
     simulatePhysicalKey(name, how = 'short') {
+      if (this.bleDark || this.screenDark) {
+        this.bleDark = false;
+        this.screenDark = false;
+        if (this.authed && (this.subMask & FL.SUB.UI)) this._pushLiveViewFull();
+        return; // primera tecla física despierta y limpia BLE_DARK
+      }
       const code = FL.KEY_CODES[String(name).toUpperCase()];
       if (code === undefined) return;
       this._handleKey(code, how === 'long' ? FL.KEY_ACT.LONG : FL.KEY_ACT.SHORT, true);
@@ -252,7 +292,14 @@
       if (name !== undefined) s.name = name;
       if (this.authed && (this.subMask & FL.SUB.STATE)) this._pushStateEvent();
     }
+    setPace(ms) { this.paceMs = ms; }
+    async unlockFast115200() {
+      await FL.sleep(30);
+      return true;
+    }
     simulateDisconnect() {
+      this.bleDark = false;
+      this.screenDark = false;
       this.close();
     }
 
@@ -361,7 +408,7 @@
     _uiLines() {
       const bar = `bar lock=${this.locked ? 1 : 0} scan=0 watch=1 inbox=1 alert=0 gps=fix bt_on=1 bt=1 battery=${this.batteryPct} low=0 cutoff=0 dry=0 lpm=0 vox=0 clock=14:30 utc=1 call="CX0048"`;
       const modeMap = { Hf: 'hf', SatList: 'sat', SatPass: 'sat', Scope: 'scope', Counter: 'counter', ToneSearch: 'tone' };
-      const stateLn = `state dark=0 locked=${this.locked ? 1 : 0} active=${'ABC'[this.activeSlot]} keyed=- remote=0 mode=${modeMap[this.screen] || 'off'} fm=0`;
+      const stateLn = `state dark=${this.screenDark ? 1 : 0} locked=${this.locked ? 1 : 0} active=${'ABC'[this.activeSlot]} keyed=- remote=0 mode=${modeMap[this.screen] || 'off'} fm=0`;
       const toastLn = this.toast ? [`toast "${this.toast[0]}" "${this.toast[1]}"`] : [];
 
       if (this.screen === 'Hf') {
@@ -705,8 +752,11 @@
       const p = f.payload;
       if (f.ty === FL.MSG.HELLO) {
         this.subMask = 0;
-        const ver = FL.ascii('FICO 0.9.8');
-        return this._reply(f, 0, [FL.PROTOCOL, 240, this.authed ? 1 : 0, ver.length, ...ver, 0, 0, 3, 3, 1, 0, 0, 0]);
+        this.bleDark = false;
+        this.screenDark = false;
+        const ver = FL.ascii(this.ferriteF ? 'v0.9.9-ff2' : 'FICO 0.9.8');
+        const caps = this.ferriteF ? FL.CAPS.FERRITEF : 0;
+        return this._reply(f, 0, [FL.PROTOCOL, 240, this.authed ? 1 : 0, ver.length, ...ver, 1, caps, 3, 3, 1, 0, 0, 0]);
       }
       if (f.ty === FL.MSG.AUTH) {
         if (this.authed || String.fromCharCode(...p) === this.pin) { this.authed = true; return this._reply(f, 0); }
@@ -716,8 +766,8 @@
 
       switch (f.ty) {
         case FL.MSG.INFO: {
-          const ver = FL.ascii('FICO 0.9.8'), call = FL.ascii('CX0048');
-          return this._reply(f, 0, [ver.length, ...ver, ...FL.putU16(this.channels.length), ...FL.putU16(this.zones.length), this.presets.length, 165, 1, 2, call.length, ...call, 0, ...new Array(12).fill(0), 3, 3]);
+          const ver = FL.ascii(this.ferriteF ? 'v0.9.9-ff2' : 'FICO 0.9.8'), call = FL.ascii('CX0048');
+          return this._reply(f, 0, [ver.length, ...ver, ...FL.putU16(this.channels.length), ...FL.putU16(this.zones.length), this.presets.length, 165, 1, 2, call.length, ...call, 1, ...new Array(12).fill(0), 3, 3]);
         }
         case FL.MSG.STATE: return this._reply(f, 0, this._stateBytes());
         case FL.MSG.SLOT: {
@@ -748,6 +798,49 @@
           return this._reply(f, 0, [idx, this.activeSlot === idx ? 1 : 0, ...FL.putU16(s.ch), ...FL.putU32(s.freq10), s.mode, s.power, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
         }
         case FL.MSG.READ_MANY: return this._reply(f, 0, this._readManyReply(p[0], FL.u16le(p, 1), FL.u16le(p, 3)));
+        case FL.MSG.STREAM: {
+          const inner = p[0];
+          const ip = p.slice(1);
+          const pages = [];
+          if (inner === FL.MSG.READ_MANY) {
+            const what = ip[0], end = FL.u16le(ip, 1) + FL.u16le(ip, 3);
+            let cur = FL.u16le(ip, 1);
+            for (let g = 0; g < 16 && cur < end; g++) {
+              const rep = this._readManyReply(what, cur, end - cur);
+              pages.push(rep);
+              const nxt = FL.u16le(rep, 0);
+              if (nxt <= cur) break;
+              cur = nxt;
+            }
+          } else if (inner === FL.MSG.UI) {
+            const what = ip[0] || 0;
+            const str = what === 2 ? this._statusLineText() : (what === 4 ? this._radioInfoLines() : (this._uiLines().join('\n') + '\n'));
+            const bytes = Array.from(enc.encode(str));
+            for (let i = 0; i < bytes.length || i === 0; i += 200) {
+              const chunk = bytes.slice(i, i + 200);
+              const more = i + 200 < bytes.length ? 1 : 0;
+              pages.push([more, ...chunk]);
+              if (!more) break;
+            }
+          } else {
+            return this._reply(f, 3);
+          }
+          let seq = f.seq;
+          for (let i = 0; i < pages.length; i++) {
+            const ty = (i < pages.length - 1 ? FL.MSG.STREAM_MORE : FL.MSG.STREAM) | FL.ANSWER;
+            this._sendWire(FL.buildFrame(ty, seq, [0, ...pages[i]], true));
+            seq = (seq + 1) & 0xFF;
+          }
+          return;
+        }
+        case FL.MSG.BAUD: {
+          const rate = FL.u32le(p, 0);
+          if (rate === FL.BT_BAUD_STD || rate === FL.BT_BAUD_FAST) {
+            this.btBaud = rate;
+            return this._reply(f, 0);
+          }
+          return this._reply(f, 4);
+        }
         case FL.MSG.HEARD: {
           const from = p[0] || 0, out = [this.heardList.length];
           for (let i = from; i < this.heardList.length; i++) {
@@ -789,6 +882,138 @@
         case FL.MSG.PHONE_POS:
           this.lat = FL.i32le(p, 0); this.lon = FL.i32le(p, 4); this.gpsState = 2;
           return this._reply(f, 0);
+        case FL.MSG.OPEN_SCREEN: {
+          if (!this.ferriteF) return this._reply(f, 2);
+          if (p.length !== 1) return this._reply(f, 3);
+          this.directOpsReceived.push(['OPEN_SCREEN', p[0]]);
+          if (this.locked) return this._reply(f, 9, FL.ascii('keys locked'));
+          const T = FL.SCREEN_TARGET;
+          const map = {
+            [T.HOME]: 'Home', [T.HF]: 'Hf', [T.ZONES]: 'Zones', [T.SATS]: 'SatList',
+            [T.APRS_HEARD]: 'Aprs', [T.APRS_MSGS]: 'Msgs', [T.GPS]: 'Gps',
+            [T.FAVORITES]: 'Favorites', [T.SCOPE]: 'Scope', [T.COUNTER]: 'Counter',
+            [T.TONE_SEARCH]: 'ToneSearch', [T.SSTV]: 'Sstv', [T.RX_ACTIVITY]: 'RxActivity',
+            [T.LOG]: 'Log', [T.SYS_INFO]: 'Info', [T.ABOUT]: 'Info', [T.STATUS]: 'Status',
+          };
+          const dst = map[p[0]];
+          if (!dst) return this._reply(f, 9, FL.ascii('unknown screen target'));
+          this.screen = dst;
+          this.menuSeq = '';
+          this.menuTransitions++;
+          this._scheduleUrgentLiveView();
+          const idb = FL.ascii(this.screen);
+          return this._reply(f, 0, [p[0], idb.length, ...idb]);
+        }
+        case FL.MSG.HF_SET: {
+          if (!this.ferriteF) return this._reply(f, 2);
+          const mask = p[0] || 0;
+          if (mask & ~0x3F) return this._reply(f, 3);
+          this.directOpsReceived.push(['HF_SET', mask]);
+          if (mask !== 0 && this.locked) return this._reply(f, 9, FL.ascii('keys locked'));
+          let o = 1;
+          let targetF = this.freq;
+          if (mask & FL.HF_MASK.FREQ) {
+            if (o + 4 > p.length) return this._reply(f, 3);
+            const fHz = FL.u32le(p, o) * 10; o += 4;
+            if (fHz < 150000 || fHz >= 64000000) return this._reply(f, 9, FL.ascii('freq out of HF range'));
+            targetF = fHz;
+          }
+          let reqMode = null;
+          if (mask & FL.HF_MASK.MODE) {
+            if (o + 1 > p.length) return this._reply(f, 3);
+            const mName = FL.HF_ID_TO_MODE[p[o++]];
+            if (!mName) return this._reply(f, 9, FL.ascii('invalid HF mode'));
+            reqMode = mName;
+          }
+          let reqStep = null;
+          if (mask & FL.HF_MASK.STEP) {
+            if (o + 1 > p.length) return this._reply(f, 3);
+            reqStep = p[o++];
+            if (reqStep > 3) return this._reply(f, 9, FL.ascii('step index 0..3'));
+          }
+          let reqBw = null;
+          if (mask & FL.HF_MASK.BW) {
+            if (o + 1 > p.length) return this._reply(f, 3);
+            reqBw = p[o++];
+            if (reqBw > 3) return this._reply(f, 9, FL.ascii('bw index 0..3'));
+          }
+          if (mask & FL.HF_MASK.STEP_DELTA) {
+            if (o + 1 > p.length) return this._reply(f, 3);
+            const delta = (p[o++] << 24) >> 24;
+            if (Math.abs(delta) > 20) return this._reply(f, 9, FL.ascii('step delta max 20'));
+            targetF = Math.max(150000, Math.min(63999990, targetF + delta * this._stepsList()[this.stepIdx % 4]));
+          }
+          if (reqMode) {
+            const allowed = targetF >= 18000000 ? ['AM', 'FM'] : (this.ssbPatch ? ['AM', 'USB', 'LSB', 'CW'] : ['AM']);
+            if (!allowed.includes(reqMode)) return this._reply(f, 9, FL.ascii('mode not allowed here'));
+            this.mode = reqMode;
+          }
+          this.freq = targetF;
+          this._clampMode();
+          if (reqStep !== null) this.stepIdx = reqStep;
+          if (reqBw !== null) this.bwIdx = Math.min(this._rxKind() === 2 ? 1 : 3, reqBw);
+          if (mask & FL.HF_MASK.OPEN) { this.screen = 'Hf'; this.menuTransitions++; }
+          if (mask !== 0) this._scheduleUrgentLiveView();
+          const inHf = this.screen === 'Hf' ? 1 : 0;
+          const mId = FL.HF_MODE_TO_ID[this.mode] ?? 2;
+          const flags = (this.ssbPatch ? 1 : 0) | (this.freq >= 18000000 ? 2 : 0);
+          return this._reply(f, 0, [
+            inHf, ...FL.putU32(Math.round(this.freq / 10)), mId, this.stepIdx % 4,
+            this.bwIdx % (this._rxKind() === 2 ? 2 : 4), flags,
+            ...FL.putU16(Math.round(this.rssi) & 0xFFFF), Math.max(0, Math.round(this.snr)), 255,
+          ]);
+        }
+        case FL.MSG.BLE_DARK: {
+          if (!this.ferriteF) return this._reply(f, 2);
+          if (p.length > 1 || (p.length === 1 && p[0] > 1)) return this._reply(f, 3);
+          this.directOpsReceived.push(['BLE_DARK', p.length ? p[0] : -1]);
+          if (p.length === 1) {
+            this.bleDark = p[0] === 1;
+            this.screenDark = this.bleDark;
+            this._scheduleUrgentLiveView();
+          }
+          return this._reply(f, 0, [this.bleDark ? 1 : 0, this.screenDark ? 1 : 0, this.screenDark ? 0 : 70]);
+        }
+        case FL.MSG.SAT_SET: {
+          if (!this.ferriteF) return this._reply(f, 2);
+          const mask = p[0] || 0;
+          if (mask & ~0x3F) return this._reply(f, 3);
+          this.directOpsReceived.push(['SAT_SET', mask]);
+          if (mask !== 0 && this.locked) return this._reply(f, 9, FL.ascii('keys locked'));
+          let o = 1;
+          if ((mask & FL.SAT_MASK.OPEN) && !['SatList', 'SatPass'].includes(this.screen)) {
+            this.screen = 'SatList';
+            this.menuTransitions++;
+          }
+          if (mask & FL.SAT_MASK.ROW) {
+            const row = p[o++];
+            if (row >= this.sats.length) return this._reply(f, 9, FL.ascii('pass row out of range'));
+            this.satSel = row;
+          }
+          if (mask & FL.SAT_MASK.VIEW) {
+            const v = p[o++];
+            this.screen = v === 0 ? 'SatList' : 'SatPass';
+          }
+          if (mask & FL.SAT_MASK.TRIM_DELTA) {
+            const d = (p[o++] << 24) >> 24;
+            this.satTrim = Math.max(-500, Math.min(500, this.satTrim + d * 10));
+          }
+          if (mask & FL.SAT_MASK.TRIM_RESET) this.satTrim = 0;
+          if (mask & FL.SAT_MASK.TP) o++;
+          if (mask !== 0) this._scheduleUrgentLiveView();
+          const s = this.sats[this.satSel % this.sats.length], tp = s.tps[0];
+          const inSat = ['SatList', 'SatPass'].includes(this.screen) ? 1 : 0;
+          const page = this.screen === 'SatPass' ? 1 : 0;
+          const nm = FL.ascii(s.name);
+          return this._reply(f, 0, [
+            inSat, page, 4, this.sats.length, this.satSel, this.satSel, 0,
+            ...FL.putU16(this.satTrim & 0xFFFF),
+            ...FL.putU32((tp.down + this.satTrim) >>> 0),
+            ...FL.putU32(tp.up >>> 0),
+            ...FL.putU16(tp.tone),
+            nm.length, ...nm,
+          ]);
+        }
         case FL.MSG.UI: {
           const what = p[0] || 0;
           const str = what === 2 ? this._statusLineText() : (what === 4 ? this._radioInfoLines() : (this._uiLines().join('\n') + '\n'));
@@ -832,6 +1057,10 @@
       this.connected = false; this.awaitingPin = false;
       this.transportKind = 'none'; // 'none' | 'sim' | 'ble'
       this.deviceName = ''; this.radioInfo = null;
+      this.hasFerriteF = false;
+      this.bleDarkState = { bleDark: false, screenDark: false, backlightPct: 100 };
+      this.bleRate = FL.BT_BAUD_STD;
+      this.lastSatState = null;
 
       this.onState = null;       // HF state
       this.onRadioState = null;  // STATE (radio + slots A/B/C)
@@ -840,6 +1069,8 @@
       this.onLogPush = null;
       this.onConnection = null;
       this.onSyncStatus = null;  // (kind: 'ok'|'busy'|'warn'|'error', text: string)
+      this.onBleDark = null;     // (state: { supported, bleDark, screenDark, backlightPct })
+      this.onBleRate = null;     // (rate: 9600 | 115200)
 
       this._subMask = FL.SUB.UI | FL.SUB.STATE;
       this._renewTimer = null; this._settleTimer = null;
@@ -909,6 +1140,8 @@
         await this.session.sync();
         const hello = await this.session.hello('FicoTune');
         this.helloInfo = hello;
+        this.hasFerriteF = !!hello.hasFerriteF;
+        this.bleDarkState = { bleDark: false, screenDark: false, backlightPct: 100 };
         if (!hello.mayGo) {
           this.awaitingPin = true;
           this._emitConn('pin', `PIN Bluetooth requerido por ${this.deviceName} · ${hello.version}.`);
@@ -947,7 +1180,107 @@
       }, 6500);
       const call = this.radioInfo.callsign ? ` · ${this.radioInfo.callsign}` : '';
       const tag = this.isSim() ? 'SIMULADOR BLE' : 'BLE REAL';
-      this._emitConn(this.isSim() ? 'sim' : 'connected', `${tag}: ${this.deviceName} (${this.radioInfo.version}${call}) · RX ONLY`);
+      const proto = this.hasFerriteF ? 'FerriteF' : 'Ferrite v1';
+      this._emitBleDark();
+      this._emitBleRate();
+      this._emitConn(this.isSim() ? 'sim' : 'connected', `${tag} (${proto}): ${this.deviceName} (${this.radioInfo.version}${call}) · RX ONLY`);
+    }
+
+    _emitBleDark() {
+      if (this.onBleDark) this.onBleDark({ supported: this.hasFerriteF, ...this.bleDarkState });
+    }
+    _emitBleRate() {
+      if (this.onBleRate) this.onBleRate(this.bleRate);
+    }
+
+    /** LINK-15.1: alterna velocidad BT513 9600 ↔ 115200 baud con desbloqueo FF31 y rollback seguro a 9600. */
+    async setBleFast(enable) {
+      if (!this.connected || !this.session) throw new Error('Sin conexión BLE.');
+      const target = enable ? FL.BT_BAUD_FAST : FL.BT_BAUD_STD;
+      if (target === this.bleRate) return this.bleRate;
+      this._emitSync('busy', enable ? 'Negociando BLE rápido 115200 baud (FF31)…' : 'Volviendo a BLE estándar 9600 baud…');
+      try {
+        await this.session.setBaud(target);
+        await FL.sleep(150);
+        if (enable) {
+          const unlocked = this.port && this.port.unlockFast115200 ? await this.port.unlockFast115200() : false;
+          if (!unlocked) throw new Error('El módulo o navegador no expuso FF31 (se mantiene 9600 baud).');
+        }
+        if (this.port && this.port.setPace) this.port.setPace(enable ? FL.BLE_PACE_FAST_MS : FL.BLE_PACE_MS);
+        await this.session.sync();
+        await this.session.hello('FicoTune');
+        await this.session.subscribe(this._subMask, 5, false);
+        this.bleRate = target;
+        this._emitBleRate();
+        this._emitSync('ok', enable ? 'BLE rápido activo · 115200 baud (×5)' : 'BLE estándar activo · 9600 baud');
+        return this.bleRate;
+      } catch (err) {
+        // Rollback seguro a 9600 baud (la radio regresa sola a 9600 tras 3 s sin HELLO, LINK-15.1)
+        if (this.port && this.port.setPace) this.port.setPace(FL.BLE_PACE_MS);
+        this.bleRate = FL.BT_BAUD_STD;
+        this._emitBleRate();
+        try {
+          await FL.sleep(400);
+          await this.session.sync();
+          await this.session.hello('FicoTune');
+          await this.session.subscribe(this._subMask, 5, false);
+        } catch { /* radio ya se recuperará al siguiente ciclo */ }
+        this._emitSync('warn', `Se mantuvo 9600 baud: ${err.message}`);
+        return this.bleRate;
+      }
+    }
+
+    /** FerriteF `SAT_SET (0x3B)`: selección directa de pase / vista / trim Doppler en 1 trama RX-ONLY. */
+    async satSet(opts = {}) {
+      if (!this.connected || !this.session) return null;
+      if (!this.hasFerriteF) return null;
+      this._suppressFollowUntil = performance.now() + 900;
+      const st = await this.session.satSet(opts);
+      this.lastSatState = st;
+      if (st.inSat) {
+        const scrId = st.page === 1 ? 'SatPass' : st.page === 2 ? 'SatPoint' : 'SatList';
+        this.lastUi = {
+          ...(this.lastUi || {}),
+          screen: { id: scrId, name: scrId === 'SatPass' ? 'Satellite pass' : 'Satellites' },
+          sat: { state: st.state, passes: st.passes, done: st.passes, all: st.passes, alarm: 5 },
+          pass: st.page === 1 ? {
+            name: st.name,
+            down: (st.downHz / 1e6).toFixed(5),
+            up: (st.upHz / 1e6).toFixed(5),
+            tone: st.toneHz.toFixed(1),
+            trim: st.trimHz,
+            up_now: 1,
+          } : null,
+        };
+        if (this.onUiScreen) this.onUiScreen(this.lastUi, false);
+      }
+      return st;
+    }
+
+    async setBleDark(enable) {
+      if (!this.connected || !this.session) throw new Error('Sin conexión BLE.');
+      if (!this.hasFerriteF) throw new Error('BLE DARK requiere firmware FerriteF.');
+      const st = await this.session.bleDark(!!enable);
+      this.bleDarkState = st;
+      this._emitBleDark();
+      this._emitSync('ok', st.bleDark ? 'BLE DARK activo · pantalla de la radio apagada' : 'Pantalla de la radio reactivada');
+      return st;
+    }
+
+    _ingestHfState(hf) {
+      if (!hf) return;
+      const d = Math.round(hf.rssiDbm);
+      const sText = d <= -73
+        ? `S${Math.max(0, Math.min(9, Math.floor(Math.max(0, d + 127) / 6)))}`
+        : `S9+${Math.floor((d + 73) / 10) * 10}`;
+      this.lastConfirmed = {
+        freqHz: hf.freqHz, mode: hf.mode, stepHz: hf.stepHz,
+        stepLabel: hf.stepHz >= 1000 ? `${hf.stepHz / 1000} kHz` : `${hf.stepHz} Hz`,
+        bw: hf.bw, bwRaw: hf.bw, band: '', rx: hf.chip1 ? 'CHIP 1' : 'SI4732',
+        signal: { valid: hf.inHf && !hf.loading, sText, eqDbm: hf.rssiDbm, rssiDbm: hf.rssiDbm, snrDb: hf.chip1 ? null : hf.snr },
+        capabilities: this.capabilitiesFor(hf.freqHz, hf.mode),
+      };
+      if (this.onState) this.onState(this.lastConfirmed);
     }
 
     async setSubscriptionMask(mask) {
@@ -963,6 +1296,17 @@
     _ingestUi(ui, fromPush = false) {
       if (!ui) return;
       this.lastUi = ui;
+      // Si una tecla física despertó la pantalla en la radio (state dark=0), reflejarlo de inmediato en BLE DARK
+      if (this.hasFerriteF && ui.state && ui.state.dark !== undefined) {
+        const isDark = !!ui.state.dark;
+        if (this.bleDarkState.bleDark && !isDark) {
+          this.bleDarkState = { bleDark: false, screenDark: false, backlightPct: 70 };
+          this._emitBleDark();
+        } else if (this.bleDarkState.screenDark !== isDark) {
+          this.bleDarkState.screenDark = isDark;
+          this._emitBleDark();
+        }
+      }
       if (this.onUiScreen) this.onUiScreen(ui, fromPush);
       if (!ui.hf || ui.hf.loading !== undefined) return;
       const freqHz = FL.mhzStringToHz(ui.hf.freq);
@@ -984,7 +1328,7 @@
      * - Si debe salir a Home, prueba 1 `BACK` corto y si sigue anidado usa `BACK:long` (`go_home`).
      * - Envía secuencia verificada de `nav.rs`, confirma el `screen.id` resultante y avisa si falla o vence el tiempo.
      */
-    async navigateTo({ keys = [], fallbackKeys = null, expectedScreens = [], label = '', timeoutMs = 8500 } = {}) {
+    async navigateTo({ target = undefined, keys = [], fallbackKeys = null, expectedScreens = [], label = '', timeoutMs = 8500 } = {}) {
       if (!this.connected || !this.session) {
         return { ok: false, error: 'Sin conexión BLE con la radio.' };
       }
@@ -1005,6 +1349,62 @@
       this._emitSync('busy', `Sincronizando ${label || 'pantalla'} en la radio…`);
 
       try {
+        // ---- RUTA RÁPIDA FERRITEF (`OPEN_SCREEN 0x38` en 1 trama, sin simular teclas ni dibujar menús) ----
+        if (this.hasFerriteF && target !== undefined) {
+          try {
+            const opened = await this.session.openScreen(target, Math.min(3500, remaining()));
+            if (stale()) return { ok: false, superseded: true };
+            checkTimeout();
+            const landed = opened.screenId || '';
+            const ok = !expectedScreens.length || expectedScreens.includes(landed);
+            if (ok) {
+              if (target === FL.SCREEN_TARGET.HF) {
+                // Lectura compacta HF_SET (13 B) en lugar de UI(0) de ~600 B
+                let hf = await this.session.hfSet({}, Math.min(3000, remaining()));
+                for (let tries = 0; tries < 8 && hf.loading; tries++) {
+                  if (stale()) return { ok: false, superseded: true };
+                  checkTimeout();
+                  await FL.sleep(220);
+                  hf = await this.session.hfSet({}, Math.min(3000, remaining()));
+                }
+                if (stale()) return { ok: false, superseded: true };
+                this._ingestHfState(hf);
+                this.lastUi = { ...(this.lastUi || {}), screen: { id: landed, name: 'HF mode' } };
+              } else if (target === FL.SCREEN_TARGET.HOME) {
+                this.lastUi = { ...(this.lastUi || {}), screen: { id: landed, name: 'Home' } };
+              } else {
+                // Hidratar filas en vivo (SatList, Tools, etc.) sin bloquear el salto
+                const ui = await this.session.ui(Math.min(4500, remaining())).catch(() => null);
+                if (stale()) return { ok: false, superseded: true };
+                if (ui) this._ingestUi(ui, false);
+                else this.lastUi = { ...(this.lastUi || {}), screen: { id: landed, name: label } };
+              }
+              this._emitSync('ok', `Sincronizado directo · ${label || landed}`);
+              return { ok: true, screenId: landed, direct: true };
+            }
+            const errMsg = `No se confirmó ${label}: la radio respondió en "${landed || 'desconocida'}".`;
+            this._emitSync('error', errMsg);
+            return { ok: false, screenId: landed, error: errMsg };
+          } catch (err) {
+            if (stale()) return { ok: false, superseded: true };
+            // Si el firmware respondió UnknownType (status 2), degradar limpiamente a modo Ferrite legacy
+            if (err && err.name === 'RadioError' && err.status === 2) {
+              this.hasFerriteF = false;
+              this._emitBleDark();
+            } else {
+              const reason = err?.message || `Error abriendo ${label}`;
+              const msg = /keys locked/i.test(reason)
+                ? 'Teclado bloqueado en la radio (mantén # para desbloquear).'
+                : err?.isTimeout
+                  ? `Tiempo agotado al sincronizar ${label || 'la radio'}. Verifica el enlace BLE y reintenta.`
+                  : `No se pudo abrir ${label}: ${reason}`;
+              this._emitSync('error', msg);
+              return { ok: false, error: msg, timedOut: !!err?.isTimeout };
+            }
+          }
+        }
+
+        // ---- RUTA LEGACY COMPATIBLE (Ferrite anterior / FICO 0.9.8 por MENU 0 ...) ----
         // 1. Lectura rápida del estado de pantalla actual (~80 B)
         let st = await this.session.uiStatus(Math.min(3500, remaining()));
         if (stale()) return { ok: false, superseded: true };
@@ -1034,7 +1434,6 @@
           checkTimeout();
 
           if (!st || st.screenId !== 'Home') {
-            // Salida directa garantizada: hold BACK (lib.rs:1532 -> go_home())
             await this.session.press('BACK', 'long', Math.min(3500, remaining()));
             if (stale()) return { ok: false, superseded: true };
             st = await this.session.uiStatus(Math.min(3000, remaining()));
@@ -1055,7 +1454,7 @@
           }
         }
 
-        // 3. Ejecutar la secuencia MENU verificada (si la pantalla destino no es Home)
+        // 3. Ejecutar la secuencia MENU verificada y confirmar primero con `UI(2)` compacto (~80 B)
         const runSequence = async (seq) => {
           for (const k of seq) {
             if (stale()) return null;
@@ -1064,7 +1463,12 @@
           }
           if (stale()) return null;
           checkTimeout();
-          // Esperar breve asentamiento / carga de parche SSB si es HF
+          // Confirmación rápida con UI(2) (~80 B) antes de traer UI(0)
+          const stAfter = await this.session.uiStatus(Math.min(3000, remaining())).catch(() => null);
+          if (stale()) return null;
+          if (stAfter && expectedScreens.length && !expectedScreens.includes(stAfter.screenId) && fallbackKeys) {
+            return { screen: { id: stAfter.screenId, name: stAfter.screenId }, _statusOnly: true };
+          }
           let ui = await this.session.ui(Math.min(4500, remaining()));
           for (let tries = 0; tries < 6 && ui && ui.hf && ui.hf.loading !== undefined; tries++) {
             if (stale()) return null;
@@ -1078,11 +1482,14 @@
         let ui = keys.length ? await runSequence(keys) : await this.session.ui(Math.min(4500, remaining()));
         if (stale()) return { ok: false, superseded: true };
 
-        // Fallback opcional (ej. MENU 0 9 9 5 FicoSys -> MENU 0 9 8 About en Ferrite sin menú FICO)
         if (fallbackKeys && ui && expectedScreens.length && !expectedScreens.includes(ui.screen?.id)) {
           await this.session.press('BACK', 'long', Math.min(3500, remaining()));
           if (stale()) return { ok: false, superseded: true };
           ui = await runSequence(fallbackKeys);
+          if (stale()) return { ok: false, superseded: true };
+        }
+        if (ui && ui._statusOnly) {
+          ui = await this.session.ui(Math.min(4500, remaining()));
           if (stale()) return { ok: false, superseded: true };
         }
 
@@ -1239,17 +1646,22 @@
         while (this.connected && this.session && (this._knobAccum !== 0 || this._pendingOp)) {
           if (this._pendingOp) {
             const op = this._pendingOp; this._pendingOp = null;
-            await this._execOp(op);
-            if (this.connected && this.session) this._ingestUi(await this.session.ui(), false);
+            const handledDirect = await this._execOp(op);
+            if (!handledDirect && this.connected && this.session) this._ingestUi(await this.session.ui(), false);
           } else if (this._knobAccum !== 0) {
             const batch = Math.max(-20, Math.min(20, this._knobAccum));
             this._knobAccum -= batch;
             this._lastKnobSentAt = performance.now();
-            await this.session.knob(batch);
+            if (this.hasFerriteF) {
+              const hf = await this.session.hfSet({ stepDelta: batch });
+              this._ingestHfState(hf);
+            } else {
+              await this.session.knob(batch);
+            }
             this._lastKnobSentAt = performance.now();
           }
         }
-        if (this.connected && this._lastKnobSentAt > 0) this._scheduleQuietFallbackRead(this._lastKnobSentAt);
+        if (this.connected && !this.hasFerriteF && this._lastKnobSentAt > 0) this._scheduleQuietFallbackRead(this._lastKnobSentAt);
       } catch (err) {
         if (err && err.isTimeout) this._emitSync('warn', 'Respuesta BLE tardía en dial HF.');
       } finally {
@@ -1259,11 +1671,46 @@
 
     async _execOp(op) {
       const s = this.session;
-      if (!s) return;
+      if (!s) return false;
+      // ---- Vía directa FerriteF (`HF_SET 0x39` en 1 trama) ----
+      if (this.hasFerriteF) {
+        const curF = this.lastConfirmed?.freqHz || 7105000;
+        const curM = this.lastConfirmed?.mode || 'LSB';
+        const rxKind = (f, m) => f >= 18000000 ? 2 : (['USB', 'LSB', 'CW'].includes(m) ? 1 : 0);
+        if (op.kind === 'freq') {
+          const hf = await s.hfSet({ freqHz: op.freqHz, mode: op.mode || undefined, open: true });
+          this._ingestHfState(hf);
+          return true;
+        }
+        if (op.kind === 'mode') {
+          const hf = await s.hfSet({ mode: op.mode });
+          this._ingestHfState(hf);
+          return true;
+        }
+        if (op.kind === 'step') {
+          const idx = FL.HF_STEPS_TABLE[rxKind(curF, curM)].indexOf(op.stepHz);
+          if (idx >= 0) {
+            const hf = await s.hfSet({ stepIdx: idx });
+            this._ingestHfState(hf);
+            return true;
+          }
+        }
+        if (op.kind === 'bw') {
+          const table = FL.HF_BW_TABLE[rxKind(curF, curM)];
+          const idx = table.findIndex((x) => x === String(op.bw) || parseFloat(x) === parseFloat(op.bw));
+          if (idx >= 0) {
+            const hf = await s.hfSet({ bwIdx: idx });
+            this._ingestHfState(hf);
+            return true;
+          }
+        }
+      }
+
+      // ---- Vía legacy compatible (Ferrite anterior) ----
       if (op.kind === 'freq') {
         if (!this.lastUi || this.lastUi.screen?.id !== 'Hf') {
-          const nav = await this.navigateTo({ keys: ['MENU', '0', '3', '3'], expectedScreens: ['Hf'], label: 'HF' });
-          if (!nav.ok) return;
+          const nav = await this.navigateTo({ target: FL.SCREEN_TARGET.HF, keys: ['MENU', '0', '3', '3'], expectedScreens: ['Hf'], label: 'HF' });
+          if (!nav.ok) return false;
         }
         const f10 = Math.round(op.freqHz / 10);
         const whole = Math.floor(f10 / 100000);
@@ -1278,22 +1725,23 @@
       } else if (op.kind === 'step') {
         for (let i = 0; i < 4; i++) {
           const ui = await s.ui(); this._ingestUi(ui, false);
-          if (!ui.hf) return;
+          if (!ui.hf) return false;
           const cur = FL.stepLabelToHz(ui.hf.step);
-          if (!cur || cur === op.stepHz) return;
+          if (!cur || cur === op.stepHz) return false;
           await s.press(op.stepHz > cur ? 'LEFT' : 'RIGHT');
         }
       } else if (op.kind === 'bw') {
         const wantNum = parseFloat(op.bw);
-        if (!Number.isFinite(wantNum)) return;
+        if (!Number.isFinite(wantNum)) return false;
         for (let i = 0; i < 4; i++) {
           const ui = await s.ui(); this._ingestUi(ui, false);
-          if (!ui.hf) return;
+          if (!ui.hf) return false;
           const curNum = parseFloat(FL.bwLabelToKey(ui.hf.bw));
-          if (!Number.isFinite(curNum) || Math.abs(curNum - wantNum) < 0.05) return;
+          if (!Number.isFinite(curNum) || Math.abs(curNum - wantNum) < 0.05) return false;
           await s.press(wantNum < curNum ? 'STAR' : 'HASH');
         }
       }
+      return false;
     }
 
     async _cycleModeTo(wantMode) {
@@ -1331,6 +1779,12 @@
       this._navigating = false;
       this.connected = false; this.awaitingPin = false;
       this.transportKind = 'none';
+      this.hasFerriteF = false;
+      this.bleDarkState = { bleDark: false, screenDark: false, backlightPct: 100 };
+      this.bleRate = FL.BT_BAUD_STD;
+      this.lastSatState = null;
+      this._emitBleDark();
+      this._emitBleRate();
       this._knobAccum = 0; this._pendingOp = null;
       clearInterval(this._renewTimer); clearTimeout(this._settleTimer);
       this._renewTimer = null; this._settleTimer = null;
@@ -1338,6 +1792,9 @@
     }
 
     async disconnect(silent = false) {
+      if (this.connected && this.session && this.hasFerriteF && this.bleDarkState.bleDark) {
+        try { await this.session.bleDark(false, 1200); } catch { /* el watchdog 15 s del firmware recupera si ya cayó */ }
+      }
       const p = this.port; this.port = null;
       if (p) p.onClose = null;
       this._cleanupSync();
