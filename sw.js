@@ -1,8 +1,8 @@
-const CACHE = 'fico-tune-v2.5';
+const CACHE = 'fico-tune-v2.5.1';
 const ASSETS = [
   './',
   './index.html',
-  './js/flights.js?v=2.5',
+  './js/flights.js?v=2.5.1',
   './js/readers.js?v=2.5',
   './js/cockpit.js?v=2.5',
   './decoder-notices.txt',

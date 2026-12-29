@@ -7,11 +7,11 @@ root.innerHTML='<style>'+
 '#secFlights .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:10px 0}#secFlights .cell{background:#1c3038;padding:9px;border-radius:6px}'+
 '#secFlights small,#secFlights summary{display:block;color:#b4cdd3;font-size:11px}#secFlights b{display:block;font:bold 18px/1.6 monospace;color:#a2f9d0}#secFlights .old b{color:#e5bd88}'+
 '#secFlights select,#secFlights button{max-width:100%;min-height:44px;margin:5px 0;padding:7px;font-size:12px}#secFlights select{width:100%;background:#18252e;color:white;border:1px solid #60808a}#secFlights a{color:#94e4dc}#secFlights input{width:auto}#secFlights pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}'+
-'</style><div class="av"><strong>ACARS · RX · v2.5</strong><small id="airStatus"></small><small>En la radio abrí MENU 0 3 8. Mantené FICO TUNE en primer plano.</small><label><input type="checkbox" id="airEnable"> Consultar ADS-B por matrícula</label><small>Envía solo la matrícula a <a href="https://www.adsb.lol/" target="_blank" rel="noopener">ADSB.lol</a> · ODbL 1.0</small><div id="airNet"></div><small id="airError" role="alert"></small></div>'+
+'</style><div class="av"><strong>ACARS · RX · v2.5.1</strong><small id="airStatus"></small><small>En la radio abrí MENU 0 3 8. Mantené FICO TUNE en primer plano.</small><label><input type="checkbox" id="airEnable"> Consultar ADS-B por matrícula</label><small>Envía solo la matrícula a <a href="https://www.adsb.lol/" target="_blank" rel="noopener">ADSB.lol</a> · ODbL 1.0</small><div id="airNet"></div><small id="airError" role="alert"></small></div>'+
 '<label>Vuelo y matrícula<select id="airSelect"></select></label><div class="av"><b id="airName"></b><small id="airMeta"></small><div id="airGrid" class="grid"></div><a id="airMap" hidden target="_blank" rel="noopener">Ver posición en OpenStreetMap ↗</a><details><summary>Mensajes originales y controles de integridad</summary><pre id="airRaw"></pre></details></div><button id="airExport">Exportar historial JSON</button> <button id="airExample">Ver ejemplo separado</button>';
 const el=id=>document.getElementById('air'+id), sel=el('Select'), enable=el('Enable');
 sel.parentElement.after(el('Example'));
-if(location.hostname.endsWith('.github.io'))enable.parentElement.nextElementSibling.prepend('Conexión directa sujeta a restricciones del navegador. ');
+if(location.hostname.endsWith('.github.io'))enable.parentElement.nextElementSibling.prepend('Consulta mediante FICO TUNE en Sites. ');
 const clock=t=>new Date(t).toLocaleTimeString('es-UY',{hour12:false});
 const canonical=s=>s.trim().toUpperCase().replace(/[^A-Z0-9]/g,'');
 function callsign(s){
@@ -156,7 +156,7 @@ async function lookup(){
  if(!f)return;
  querying=true;retry=now+15000;f.checked=now;f.status='Consultando ADS-B…';render();
  try{
-  const endpoint=location.hostname.endsWith('.github.io')?'https://api.adsb.lol/v2/reg/':'./api/adsb/';
+  const endpoint=location.hostname.endsWith('.github.io')?'https://fico-tune-adsb.ficofrones.chatgpt.site/api/adsb/':'./api/adsb/';
   const res=await fetch(endpoint+f.reg,{cache:'no-store',signal:AbortSignal.timeout(10000)});
   if(res.status===429){retry=now+1000*Math.max(60,Number(res.headers.get('Retry-After'))||900);throw Error('Límite de consultas. Reintento pendiente');}
   if(!res.ok)throw Error('Servicio no disponible');
@@ -174,7 +174,7 @@ async function lookup(){
    if(Number.isFinite(a.lat)&&Number.isFinite(a.lon)&&Math.abs(a.lat)<=90&&Math.abs(a.lon)<=180&&Math.abs(posTime-now)<120000&&posTime>(f.pos?.at||0))f.pos={lat:a.lat,lon:a.lon,at:posTime};
   }
   await write(f);
- }catch(e){f.status='ADS-B sin actualizar · '+(e instanceof SyntaxError?'Falta configurar el servidor':e instanceof TypeError?'No se pudo conectar al servicio. En GitHub Pages se requiere un intermediario compatible.':e.message);}
+ }catch(e){f.status='ADS-B sin actualizar · '+(e instanceof SyntaxError?'Falta configurar el servidor':e instanceof TypeError?'No se pudo conectar con el servicio de tráfico.':e.message);}
  finally{querying=false;render();}
 }
 enable.checked=localStorage.getItem('airOnline')==='yes';
