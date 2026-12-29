@@ -63,3 +63,10 @@
 #notices small,#notices p{color:#b4cbd6}
 #notices #ar>div{margin-bottom:10px}
 #notices #nReload{margin-top:18px}
+
+#plata #zoneToggle{position:absolute;bottom:24px;left:10px;z-index:600;background:#081722eb;color:#ffda60;border:1px solid #ffda6080;font-size:12px;min-height:38px}
+#notices article button{display:block;margin-top:12px}
+#notices .zoneKey{display:flex;flex-wrap:wrap;gap:5px 14px;font-weight:600}
+#pMap .leaflet-popup-content-wrapper,#pMap .leaflet-popup-tip{background:#0b202e;color:#e9f7ff}
+#pMap .leaflet-popup-content{font:13px/1.4 system-ui;margin:14px 20px}
+#pMap .zoneText{margin-top:7px;max-height:16vh;overflow:auto;white-space:pre-line;font:12px/1.4 monospace}

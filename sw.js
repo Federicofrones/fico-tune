@@ -1,17 +1,17 @@
-const CACHE = 'fico-tune-v2.6.1';
+const CACHE = 'fico-tune-v2.6.2';
 const ASSETS = [
   './',
   './index.html',
-  './mapa-notam.html','./mapa.html','./map/leaflet.css','./map/leaflet.js','./map/plata.js','./map/plata.css',
+  './zonas.html','./mapa-notam.html','./mapa.html','./map/leaflet.css','./map/leaflet.js','./map/plata.js','./map/plata.css',
   './vuelos-254.html',
-  './js/flights.js?v=2.6.1',
+  './js/flights.js?v=2.6.2',
   './js/readers.js?v=2.5',
   './js/cockpit.js?v=2.5',
   './decoder-notices.txt',
   './js/weather.js?v=2.5',
   './manifest.webmanifest',
   './js/ferrite-link.js?v=2.5',
-  './js/transport.js?v=2.6.1',
+  './js/transport.js?v=2.6.2',
   './js/app.js?v=2.5',
   './js/sections.js?v=2.5',
   './icons/icon-180.png',
