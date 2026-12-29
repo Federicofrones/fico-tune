@@ -35,7 +35,7 @@
     TUNE: 0x35,
     PHONE_POS: 0x37,
     OPEN_SCREEN: 0x38,
-    HF_SET: 0x39,
+    HF_SET: 0x39, ACARS: 0x39, // official LINK-77 only
     BLE_DARK: 0x3A,
     SAT_SET: 0x3B,
     LOG_READ: 0x40,
@@ -782,6 +782,7 @@
     _handleEvent(p) {
       if (!p || !p.length || this.closed) return;
       const kind = p[0];
+      if (kind === 8 && p.length === 11) window.dispatchEvent(new Event("flightSync"));
       if (kind === SUB.EV_UI && this.onLiveUi) {
         const txt = this.lv.apply(p.slice(1));
         if (txt === false) {

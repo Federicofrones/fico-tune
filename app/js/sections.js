@@ -14,6 +14,8 @@
   const T = FL.SCREEN_TARGET;
   // Rutas verificadas: directas (`target` FerriteF `OPEN_SCREEN 0x38`) + fallback legacy (`nav.rs` MENU0)
   const MODULES = {
+    acars: { el:'secFlights', title:'VUELOS', sub:'ACARS / ADS-B', mask:FL.SUB.UI | FL.SUB.STATE,
+      nav:{expectedScreens:['Acars'], label:'ACARS'} },
     hf: {
       el: 'secHf', title: 'HF · ONDA CORTA', sub: 'SI4732 / VFO ANALÓGICO',
       mask: FL.SUB.UI | FL.SUB.STATE,
@@ -72,7 +74,7 @@
   };
 
   // Mapeo pantalla física de la radio -> sección en el celular (solo pantallas estables, nunca menús transitorios)
-  const SCREEN_TO_MOD = {
+  const SCREEN_TO_MOD = { Acars:'acars',
     Hf: 'hf',
     Home: 'slots',
     Zones: 'zones', Browse: 'zones',
@@ -245,6 +247,7 @@
     ad.setSubscriptionMask(MODULES[modId].mask).catch(() => {});
 
     const seq = ++modLoadSeq;
+    if (modId === 'acars') { window.dispatchEvent(new Event('flightSync')); return; }
 
     if (source === 'user') {
       const curScr = ad.lastUi?.screen?.id || '';
@@ -960,7 +963,7 @@
       const scrId = ui?.screen?.id || '';
 
       // Seguir cambios físicos de la radio solo cuando proviene de LiveView push y no estamos navegando nosotros
-      if (fromPush && ad.connected && !ad.isNavigating() && scrId) {
+      if (activeMod !== 'acars' && fromPush && ad.connected && !ad.isNavigating() && scrId) {
         const mapped = SCREEN_TO_MOD[scrId];
         if (mapped) {
           if (mapped === 'aprs') {

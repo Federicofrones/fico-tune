@@ -1,12 +1,17 @@
-const CACHE = 'fico-tune-v2.2';
+const CACHE = 'fico-tune-v2.5';
 const ASSETS = [
   './',
   './index.html',
+  './js/flights.js?v=2.5',
+  './js/readers.js?v=2.5',
+  './js/cockpit.js?v=2.5',
+  './decoder-notices.txt',
+  './js/weather.js?v=2.5',
   './manifest.webmanifest',
-  './js/ferrite-link.js?v=2.2',
-  './js/transport.js?v=2.2',
-  './js/app.js?v=2.2',
-  './js/sections.js?v=2.2',
+  './js/ferrite-link.js?v=2.5',
+  './js/transport.js?v=2.5',
+  './js/app.js?v=2.5',
+  './js/sections.js?v=2.5',
   './icons/icon-180.png',
   './icons/icon-192.png',
   './icons/icon-512.png'
@@ -19,7 +24,7 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((ks) => Promise.all(ks.filter((k) => k.startsWith('fico-tune-') && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -27,7 +32,7 @@ self.addEventListener('activate', (e) => {
 // Network-First con respaldo offline: cada recarga con internet descarga al instante la última versión desplegada,
 // actualiza la caché local y sigue funcionando 100 % offline en el campo sin conexión.
 self.addEventListener('fetch', (e) => {
-  if (e.request.method !== 'GET') return;
+  if (new URL(e.request.url).pathname.includes('/api/adsb/') || new URL(e.request.url).origin !== location.origin || e.request.method !== 'GET') return;
   e.respondWith(
     fetch(e.request, { cache: 'no-cache' })
       .then((res) => {
