@@ -1177,6 +1177,7 @@
       this.connected = true;
       this._ingestUi(ui, false);
       await this.session.subscribe(this._subMask, 5, false);
+      window.dispatchEvent(new Event('flightSync'));
       this._renewTimer = setInterval(() => {
         if (this.connected && this.session) this.session.subscribe(this._subMask, 5, true).catch(() => {});
       }, 6500);
@@ -1791,6 +1792,7 @@
       clearInterval(this._renewTimer); clearTimeout(this._settleTimer);
       this._renewTimer = null; this._settleTimer = null;
       if (this.session) { this.session.close(); this.session = null; }
+      window.dispatchEvent(new Event('flightSync'));
     }
 
     async disconnect(silent = false) {
