@@ -49,3 +49,17 @@
 #plata .float button[aria-pressed=true]{background:#6af4c9;color:#053734}
 #plata button:focus:not(:focus-visible){outline:none}
 @media(max-width:350px){#plata .float button{font-size:12px;padding:5px 7px}#plata .float{gap:3px}#plata #pNumbers b{font-size:14px}}
+
+#plata header{flex-wrap:nowrap}
+#plata header button{padding:7px 9px}
+#plata #pNotam{color:var(--gold);margin-left:auto}
+#notices{position:absolute;inset:0 0 0 auto;z-index:2000;width:min(490px,100%);padding:calc(14px + env(safe-area-inset-top)) 16px calc(22px + env(safe-area-inset-bottom));overflow:auto;overscroll-behavior:contain;background:#081722;line-height:1.5;box-shadow:-8px 0 30px #0006}
+#notices strong{font-size:17px;color:var(--gold)}
+#notices a{display:block;margin:20px 0 8px;color:var(--cyan);font-weight:bold}
+#notices details{margin:8px 0 2px;background:#102937;border:1px solid var(--edge);border-radius:10px}
+#notices summary{padding:13px;cursor:pointer;color:var(--green)}
+#notices article{white-space:pre-line;overflow-wrap:anywhere;padding:12px;border-top:1px solid var(--edge);font:13px/1.55 monospace}
+#notices article::first-line{color:var(--gold);font-weight:bold}
+#notices small,#notices p{color:#b4cbd6}
+#notices #ar>div{margin-bottom:10px}
+#notices #nReload{margin-top:18px}
