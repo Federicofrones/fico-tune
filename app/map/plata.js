@@ -3,11 +3,101 @@
 const $=id=>document.getElementById(id);
 const panel=document.createElement('div');
 panel.id='plata';panel.hidden=true;panel.setAttribute('role','dialog');panel.setAttribute('aria-label','Mapa de vuelos del Río de la Plata');
-panel.innerHTML='<header><div><small>FICO TUNE · TRÁFICO AÉREO</small><b>Río de la Plata</b><div id="pState" role="status">Buscando posiciones…</div></div><button id="pClose">Volver</button></header>'+
+panel.innerHTML='<header><div><small>FICO TUNE · TRÁFICO AÉREO</small><b>Río de la Plata</b><div id="pState" role="status">Buscando posiciones…</div></div><button id="pNotam">NOTAM</button><button id="pClose">Volver</button></header>'+
  '<div class="mapFrame"><div id="pMap" aria-label="Mapa interactivo de aeronaves"></div><div class="float"><button id="pFit">Región</button><select id="pCities" aria-label="Acercar a ciudad"><option value="">Ciudades</option><option value="sj">San José</option><option value="mvd">Montevideo</option><option value="ba">Buenos Aires</option></select><button id="pRx" aria-pressed="false">Solo ACARS</button></div></div>'+
  '<div id="pCard"><div class="pRow"><div><div id="pName">Vuelos</div><small id="pModel"></small></div><select id="pSelect" aria-label="Seleccionar aeronave"></select></div><div id="pNumbers"></div><small id="pDetails"></small><button hidden id="pOpen">Abrir ficha ACARS</button></div>'+
  '<footer><span class="amber">● ADS-B</span><span class="mint">● ACARS local</span><a href="https://www.adsb.lol/" target="_blank" rel="noopener">ADSB.lol · ODbL</a><span>Uso informativo</span></footer>';
 document.body.append(panel);
+
+const n=document.createElement('section');
+n.id='notices';n.hidden=true;
+n.innerHTML='<div class="pRow"><strong>NOTAM · Río de la Plata</strong><button id="backMap">Ver mapa</button></div><p>Cobertura parcial · Horas UTC. Revisá fechas y horarios de cada aviso. Solo informativo, no apto para planificar vuelos.</p><a href="https://dinacia.gub.uy/ais" target="_blank" rel="noopener">Uruguay · DINACIA ↗</a><div id="uy"></div><a href="https://ais.anac.gob.ar/notam" target="_blank" rel="noopener">Argentina · ANAC ↗</a><div id="ar"></div><button id="nReload">Actualizar avisos</button>';
+panel.append(n);
+function add(parent,tag,t){
+ const el=document.createElement(tag);el.textContent=t;parent.append(el);return el;
+}
+function group(parent,label,items){
+ const d=add(parent,'details','');
+ add(d,'summary',label+' · '+(items.length?items.length+(items.length===1?' aviso':' avisos'):'Sin resultados confirmados'));
+ for(const item of items)add(d,'article',item);
+}
+const api='https://fico-tune-adsb.ficofrones.chatgpt.site/api/notam/';
+async function query(k){
+ const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),20000);
+ try{
+ const r=await fetch(api+k,{signal:controller.signal,cache:'no-store'});
+ if(!r.ok)throw Error(k);
+ return k==='UY'?await r.arrayBuffer():await r.json();
+ }finally{clearTimeout(timeout)}
+}
+async function uruguay(){
+ const pdf=await import('./pdf.min.mjs');
+ pdf.GlobalWorkerOptions.workerSrc=new URL('map/pdf.worker.min.mjs',location.href).href;
+ const doc=await pdf.getDocument({data:await query('UY'),isEvalSupported:false,useSystemFonts:true}).promise;
+ let lines=[];
+ try{
+ for(let i=1;i<=doc.numPages;i++){
+ const page=await doc.getPage(i),content=await page.getTextContent();
+ let y=-1;
+ for(const item of content.items){
+ if(!item.str)continue;
+ if(Math.abs(item.transform[5]-y)>2)lines.push('');
+ y=item.transform[5];lines[lines.length-1]+=item.str;
+ }
+ }
+ }finally{await doc.destroy()}
+ const groups={},date=lines.join(' ').match(/\d\d\/\d\d\/\d\d\s+\d\d:\d\d/)?.[0];
+ let station='',current;
+ for(let line of lines){
+ line=line.trim().replace(/\s+/g,' ');
+ if(!line||/^_+/.test(line))continue;
+ const code=line.match(/ - (SU[A-Z]{2})$/)?.[1];
+ if(code){station=code;current=null;continue}
+ if(/^C\d+\/\d\d NOTAM/.test(line)&&station){
+ current=[];(groups[station]??=[]).push(current);
+ }
+ if(current)current.push(line);
+ }
+ if(!date||!Object.keys(groups).length)throw Error('PIB');
+ $('uy').textContent='';
+ add($('uy'),'p','Boletín C · '+date+' UTC');
+ for(const [code,label] of Object.entries({SUEO:'FIR Montevideo · incluye San José',SUMU:'Carrasco',SUAA:'Adami',SUCA:'Colonia',SUCM:'Carmelo',SULS:'Laguna del Sauce'})){
+ group($('uy'),label+' · '+code,(groups[code]||[]).map(x=>x.join('\n')));
+ }
+}
+async function backup(k,label,el){
+ try{
+ const data=await (await fetch('map/anac.json')).json();
+ const {rows,checked}=data[k];
+ el.textContent='';
+ add(el,'small','Histórico · '+new Date(checked).toISOString().slice(0,16).replace('T',' ')+' UTC · Vigencia sin confirmar');
+ group(el,label,rows.map(x=>x.replace(/Versión en Español:/i,'\nEspañol · ')));
+ }catch{el.textContent=label+' · Sin confirmar. Consultá ANAC.'}
+}
+async function argentina(k,label,el){
+ const {body,checked}=await query(k);
+ const template=document.createElement('template');template.innerHTML=body;
+ const rows=[...template.content.querySelectorAll('#pibdata tr')].map(row=>{
+ const fields=[...row.querySelectorAll('p')].map(x=>x.textContent.trim().replace(/\s+/g,' '));
+ return fields.filter((_,i)=>i!==1&&i!==2).join('\n').replace(/Versión en Español:/i,'\nEspañol · ');
+ }).filter(Boolean);
+ if(!rows.length)throw Error(k);
+ el.textContent='';group(el,label,rows);
+ add(el,'small','Consulta · '+new Date(checked).toISOString().slice(0,16).replace('T',' ')+' UTC');
+}
+async function updateNotices(){
+ $('nReload').disabled=true;
+ $('uy').textContent='Consultando boletín…';$('ar').textContent='';
+ const tasks=[uruguay().catch(e=>{console.warn(e);$('uy').textContent='Boletín no disponible. Consultá DINACIA.'})];
+ for(const [k,label] of Object.entries({AER:'Aeroparque',EZE:'Ezeiza',FDO:'San Fernando','-EF':'FIR Ezeiza'})){
+ const el=add($('ar'),'div',label+' · Consultando…');
+ tasks.push(backup(k,label,el).then(()=>argentina(k,label,el)).catch(()=>{}));
+ }
+ await Promise.allSettled(tasks);$('nReload').disabled=false;
+}
+$('nReload').onclick=updateNotices;
+$('pNotam').onclick=()=>{n.hidden=false;n.scrollTop=0;$('backMap').focus();if(!$('nReload').disabled)updateNotices()};
+$('backMap').onclick=()=>{n.hidden=true;$('pNotam').focus()};
 const home=[-34.3375,-56.7136], center=[-34.55,-57.45];
 let map,markers,chosen='',rxOnly=false,points=[],fetching=false,next=0,issue='',timer,oldOverflow,previous,lastTime=0;
 const trails=new Map(),select=$('pSelect');
@@ -144,11 +234,12 @@ $('pCities').onchange=e=>{
 };
 $('pRx').onclick=()=>{rxOnly=!rxOnly;$('pRx').setAttribute('aria-pressed',String(rxOnly));draw()};
 select.onchange=()=>choose(select.value,true);
-document.addEventListener('keydown',e=>{if(e.key==='Escape')close()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')n.hidden?close():$('backMap').click()});
 document.addEventListener('visibilitychange',refresh);
 $('btnPlata').onclick=open;
-if(location.pathname.endsWith('/mapa.html')||location.hash==='#mapa'){
+const direct=location.pathname.endsWith('/mapa-notam.html');
+if(direct||location.pathname.endsWith('/mapa.html')||location.hash==='#mapa'){
  window.FicoSections.selectModule('acars',{source:'radio'});
- open();
+ open();if(direct)$('pNotam').click();
 }
 })();
