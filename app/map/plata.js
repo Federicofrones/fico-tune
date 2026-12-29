@@ -11,15 +11,84 @@ document.body.append(panel);
 
 const n=document.createElement('section');
 n.id='notices';n.hidden=true;
-n.innerHTML='<div class="pRow"><strong>NOTAM · Río de la Plata</strong><button id="backMap">Ver mapa</button></div><p>Cobertura parcial · Horas UTC. Revisá fechas y horarios de cada aviso. Solo informativo, no apto para planificar vuelos.</p><a href="https://dinacia.gub.uy/ais" target="_blank" rel="noopener">Uruguay · DINACIA ↗</a><div id="uy"></div><a href="https://ais.anac.gob.ar/notam" target="_blank" rel="noopener">Argentina · ANAC ↗</a><div id="ar"></div><button id="nReload">Actualizar avisos</button>';
+n.innerHTML='<div class="pRow"><strong>NOTAM · Río de la Plata</strong><button id="backMap">Ver mapa</button></div><p>Cobertura parcial · Horas UTC. Revisá fechas y horarios de cada aviso. Solo informativo, no apto para planificar vuelos.</p><div class="zoneKey"><span style="color:#ff657e">● Restricción</span> <span style="color:#be99ff">● Paracaidismo</span> <span style="color:#ffac54">● Obstáculo</span> <span style="color:#57dcff">● Drones</span> <span style="color:#ffda60">● Otra actividad</span></div><p>Los puntos indican ubicaciones. Los contornos muestran límites aproximados. Línea discontinua para históricos. Sin coordenadas claras, el aviso queda en la lista.</p><a href="https://dinacia.gub.uy/ais" target="_blank" rel="noopener">Uruguay · DINACIA ↗</a><div id="uy"></div><a href="https://ais.anac.gob.ar/notam" target="_blank" rel="noopener">Argentina · ANAC ↗</a><div id="ar"></div><button id="nReload">Actualizar avisos</button>';
 panel.append(n);
 function add(parent,tag,t){
  const el=document.createElement(tag);el.textContent=t;parent.append(el);return el;
 }
-function group(parent,label,items){
+
+const zones=L.layerGroup(), located=new Map();
+let visible=true;
+const toggle=add(panel.querySelector('.mapFrame'),'button','NOTAM');
+toggle.id='zoneToggle';
+function displayZones(){
+ if(visible)zones.addTo(map);else zones.remove();
+ toggle.setAttribute('aria-pressed',String(visible));
+ toggle.textContent=visible?'Ocultar NOTAM · '+located.size:'Mostrar NOTAM';
+ toggle.hidden=!located.size;
+}
+toggle.hidden=true;
+toggle.onclick=()=>{visible=!visible;displayZones()};
+function geometry(item){
+ const body=item.split(/Versión en Español:|Español ·/i)[0].toUpperCase();
+ const coords=[...body.matchAll(/(?<!\d)(\d{2})(\d\d)(\d\d(?:[.,]\d+)?)S[\s/]*0(\d\d)(\d\d)(\d\d(?:[.,]\d+)?)W/g)];
+ if(!coords.length||coords.length!==(body.match(/\dS/g)||[]).length||/\b(?:ARC|ARCO|AMDT|CORRECT|CORRIGE)\b/.test(body))return;
+ const points=[];
+ for(const m of coords){
+ const [a,b,c,d,e,f]=m.slice(1).map(x=>Number(x.replace(',','.')));
+ if(Math.max(b,c,e,f)>=60)return;
+ const lat=a+b/60+c/3600,lon=d+e/60+f/3600;
+ if(lat<29||lat>40||lon<51||lon>64)return;
+ points.push([-lat,-lon]);
+ }
+ const rad=body.match(/\b(?:RDO|RADIO|RADIUS)\s*(\d+(?:[.,]\d+)?)\s*NM\b/);
+ const nm=rad?Number(rad[1].replace(',','.')):0;
+ if(points.length===2||nm>100||(!nm&&/\b(?:RDO|RADIO|RADIUS)\b/.test(body)))return;
+ if(points.length>1){
+ if(nm||!/(?:AREA|FLT UA|POLIGONO)/.test(body))return;
+ for(let i=1;i<coords.length;i++)if(!/^[\s,-]*$/.test(body.slice(coords[i-1].index+coords[i-1][0].length,coords[i].index)))return;
+ }
+ const [kind,color]=/RESTRICT|RESTRING/.test(body)?['Restricción','#ff657e']:
+ /PJE|PARACAID/.test(body)?['Paracaidismo','#be99ff']:
+ /OBST|ANTENNA/.test(body)?['Obstáculo','#ffac54']:
+ /FLT UA|DRON|RPAS/.test(body)?['Drones','#57dcff']:['Actividad','#ffda60'];
+ return {kind,color,points,nm};
+}
+function plot(article,item,label,source){
+ const g=geometry(item);
+ if(!g)return;
+ const {kind,color,points,nm}=g;
+ const id=item.split(/\s/)[0];
+ const key=label+'|'+id+JSON.stringify(points);
+ const opts={color,weight:2,fillOpacity:.26,dashArray:source.startsWith('Histórico')?'4 4':null};
+ const shape=points.length>1?L.polygon(points,opts):nm?L.circle(points[0],{...opts,radius:nm*1852}):null;
+ const center=points.length>1?shape.getBounds().getCenter():points[0];
+ const dot=L.circleMarker(center,{radius:7,color:'#102332',weight:2,fillColor:color,fillOpacity:1});
+ const layers=L.featureGroup(shape?[shape,dot]:[dot]);
+ const info=add(document.createDocumentFragment(),'div','');
+ add(info,'strong',kind+' · '+id).style.color=color;
+ add(info,'div',label+' · '+source);
+ add(info,'div','Vigencia sin confirmar · UTC');
+ add(info,'div',item).className='zoneText';
+ layers.eachLayer(layer=>layer.bindPopup(info.cloneNode(true),{maxWidth:240,autoPanPaddingTopLeft:[14,60]}));
+ const old=located.get(key);
+ if(old)zones.removeLayer(old);
+ located.set(key,layers);zones.addLayer(layers);displayZones();
+ const btn=add(article,'button','Ver en mapa · '+kind+(nm?' · '+nm+' NM':''));
+ btn.style.color=color;
+ btn.onclick=()=>{
+ visible=true;displayZones();$('backMap').click();
+ if(shape)map.fitBounds(shape.getBounds(),{padding:[60,70],maxZoom:14,animate:false});
+ else map.setView(center,14,{animate:false});
+ dot.openPopup();
+ };
+}
+function group(parent,label,items,source){
+ for(const [key,layer] of located)if(key.startsWith(label+'|')){zones.removeLayer(layer);located.delete(key)}
+ displayZones();
  const d=add(parent,'details','');
  add(d,'summary',label+' · '+(items.length?items.length+(items.length===1?' aviso':' avisos'):'Sin resultados confirmados'));
- for(const item of items)add(d,'article',item);
+ for(const item of items)plot(add(d,'article',item),item,label,source);
 }
 const api='https://fico-tune-adsb.ficofrones.chatgpt.site/api/notam/';
 async function query(k){
@@ -62,7 +131,7 @@ async function uruguay(){
  $('uy').textContent='';
  add($('uy'),'p','Boletín C · '+date+' UTC');
  for(const [code,label] of Object.entries({SUEO:'FIR Montevideo · incluye San José',SUMU:'Carrasco',SUAA:'Adami',SUCA:'Colonia',SUCM:'Carmelo',SULS:'Laguna del Sauce'})){
- group($('uy'),label+' · '+code,(groups[code]||[]).map(x=>x.join('\n')));
+ group($('uy'),label+' · '+code,(groups[code]||[]).map(x=>x.join('\n')),'DINACIA · '+date);
  }
 }
 async function backup(k,label,el){
@@ -71,7 +140,7 @@ async function backup(k,label,el){
  const {rows,checked}=data[k];
  el.textContent='';
  add(el,'small','Histórico · '+new Date(checked).toISOString().slice(0,16).replace('T',' ')+' UTC · Vigencia sin confirmar');
- group(el,label,rows.map(x=>x.replace(/Versión en Español:/i,'\nEspañol · ')));
+ group(el,label,rows.map(x=>x.replace(/Versión en Español:/i,'\nEspañol · ')),'Histórico · '+checked.slice(0,16).replace('T',' '));
  }catch{el.textContent=label+' · Sin confirmar. Consultá ANAC.'}
 }
 async function argentina(k,label,el){
@@ -82,11 +151,11 @@ async function argentina(k,label,el){
  return fields.filter((_,i)=>i!==1&&i!==2).join('\n').replace(/Versión en Español:/i,'\nEspañol · ');
  }).filter(Boolean);
  if(!rows.length)throw Error(k);
- el.textContent='';group(el,label,rows);
+ el.textContent='';group(el,label,rows,'ANAC · '+checked.slice(0,16).replace('T',' '));
  add(el,'small','Consulta · '+new Date(checked).toISOString().slice(0,16).replace('T',' ')+' UTC');
 }
 async function updateNotices(){
- $('nReload').disabled=true;
+ zones.clearLayers();located.clear();displayZones();$('nReload').disabled=true;
  $('uy').textContent='Consultando boletín…';$('ar').textContent='';
  const tasks=[uruguay().catch(e=>{console.warn(e);$('uy').textContent='Boletín no disponible. Consultá DINACIA.'})];
  for(const [k,label] of Object.entries({AER:'Aeroparque',EZE:'Ezeiza',FDO:'San Fernando','-EF':'FIR Ezeiza'})){
@@ -96,7 +165,7 @@ async function updateNotices(){
  await Promise.allSettled(tasks);$('nReload').disabled=false;
 }
 $('nReload').onclick=updateNotices;
-$('pNotam').onclick=()=>{n.hidden=false;n.scrollTop=0;$('backMap').focus();if(!$('nReload').disabled)updateNotices()};
+$('pNotam').onclick=()=>{n.hidden=false;n.scrollTop=0;$('backMap').focus();if(!$('nReload').disabled&&!located.size)updateNotices()};
 $('backMap').onclick=()=>{n.hidden=true;$('pNotam').focus()};
 const home=[-34.3375,-56.7136], center=[-34.55,-57.45];
 let map,markers,chosen='',rxOnly=false,points=[],fetching=false,next=0,issue='',timer,oldOverflow,previous,lastTime=0;
@@ -238,8 +307,9 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')n.hidden?close():$('
 document.addEventListener('visibilitychange',refresh);
 $('btnPlata').onclick=open;
 const direct=location.pathname.endsWith('/mapa-notam.html');
-if(direct||location.pathname.endsWith('/mapa.html')||location.hash==='#mapa'){
+const atlas=location.pathname.endsWith('/zonas.html');
+if(atlas||direct||location.pathname.endsWith('/mapa.html')||location.hash==='#mapa'){
  window.FicoSections.selectModule('acars',{source:'radio'});
- open();if(direct)$('pNotam').click();
+ open();if(direct)$('pNotam').click();else if(atlas)updateNotices();
 }
 })();
