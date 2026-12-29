@@ -18,18 +18,33 @@ await p.check('#secFlights .av .av input');
 await p.evaluate(()=>{
  const ad=window.FicoApp.adapter;
  window.framesTest=[];
- ad.connected=true;ad.readAcars=true;ad.session={ok:async(ty,p)=>{
+ const FL=window.FerriteLink;
+ const response=(ty,p)=>{
+ if(ty===1)return [1,240,1,7,...new TextEncoder().encode('v0.9.19'),1,0];
  if(ty!==57)throw Error('bad command');
- const a=new Uint8Array(10);a[0]=1;a[5]=framesTest.length;a[6]=framesTest.length;
+ const a=new Uint8Array(10);a[0]=1;new DataView(a.buffer).setUint32(1,13172500,true);a[5]=framesTest.length;a[6]=framesTest.length;
  if(!p.length)return a;
  const [s,flags]=framesTest[p[0]],offset=p[1]+256*p[2],txt=s.slice(offset,offset+100);
  const out=new Uint8Array(46+txt.length);out.set(a);out[14]=flags;out.set(new TextEncoder().encode(s.startsWith('S ')?'3L':'H1'),15);
  for(const [n,v] of [[27,'.CC-BAL'],[34,'LA0780'],[46,txt]])out.set(new TextEncoder().encode(v),n);
  new DataView(out.buffer).setUint16(44,s.length,true);return out;
+ };
+ const emit=bytes=>{for(let i=0;i<bytes.length;i+=20)port.onData(bytes.slice(i,i+20));};
+ const parser=new FL.Deframer();
+ const port={async write(bytes){
+  for(const f of parser.push(bytes)){
+   const payload=response(f.ty,f.payload);
+   emit(FL.buildFrame(f.ty|128,f.seq,[0,...payload],true));
+  }
  }};
- window.feed=(s,flags=0)=>{framesTest.unshift([s,flags]);window.dispatchEvent(new Event('flightSync'))};
- feed('SAT=-50C/'+ 'X'.repeat(240));
+ ad.session=new FL.LinkSession(port);
+ ad.readAcars=true;ad.connected=true;
+ window.feed=(s,flags=0)=>{framesTest.unshift([s,flags]);emit(FL.buildFrame(FL.MSG.EVENT,1,[8,...response(57,[])],true))};
+ return ad.session.hello().then(h=>{ad.helloInfo=h;feed('SAT=-50C/'+ 'X'.repeat(240));});
 });
+await p.waitForTimeout(250);
+assert.equal(await p.innerText('#airError'),'');
+assert((await p.innerText('#airStatus')).includes('131.725'));
 await p.evaluate(()=>feed('S 33.200/W055.360 /UTC '+new Date(Date.now()-180000).toISOString().slice(11,16).replace(':','')));
 await p.waitForFunction(()=>document.querySelector('#airMap').href.includes('-33.2'));await p.check('#airEnable');
 await p.waitForFunction(()=>document.querySelector('#airGrid').textContent.includes('33000'));
@@ -41,6 +56,6 @@ await open();
 await p.waitForFunction(()=>document.querySelector('#secFlights').innerText.includes('-45.5 °C'));
 const s=await p.innerText('#secFlights');console.log(s.slice(0,680));assert(s.includes('540 kt')&&s.includes('33000 ft')&&s.includes('-50 °C')&&s.includes('5 mensajes'));
 await p.click('#airExample');assert((await p.innerText('#airName')).includes('SIMULACIÓN'));
-console.log(await p.innerText('.flightLab'));await p.locator('#secFlights').screenshot({path:'avdeck.png'});for(const width of [320,390,720]){await p.setViewportSize({width,height:810});assert(await p.locator('#secFlights').evaluate(x=>x.scrollWidth<=x.clientWidth+1));}assert((await p.innerText('.flightLab')).includes('Posición'));assert((await p.textContent('.flightLab')).includes('Subetiqueta H1'));console.log('PASS');
+console.log(await p.innerText('.flightLab'));for(const width of [320,390,720]){await p.setViewportSize({width,height:810});assert(await p.locator('#secFlights').evaluate(x=>x.scrollWidth<=x.clientWidth+1));}assert((await p.innerText('.flightLab')).includes('Posición'));assert((await p.textContent('.flightLab')).includes('Subetiqueta H1'));console.log('PASS');
 }finally{await b.close()}})()
 
