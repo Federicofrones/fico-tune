@@ -7,7 +7,7 @@ root.innerHTML='<style>'+
 '#secFlights .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:10px 0}#secFlights .cell{background:#1c3038;padding:9px;border-radius:6px}'+
 '#secFlights small,#secFlights summary{display:block;color:#b4cdd3;font-size:11px}#secFlights b{display:block;font:bold 18px/1.6 monospace;color:#a2f9d0}#secFlights .old b{color:#e5bd88}'+
 '#secFlights select,#secFlights button{max-width:100%;min-height:44px;margin:5px 0;padding:7px;font-size:12px}#secFlights select{width:100%;background:#18252e;color:white;border:1px solid #60808a}#secFlights a{color:#94e4dc}#secFlights input{width:auto}#secFlights pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}'+
-'</style><div class="av"><strong>ACARS · RX · v2.5.3</strong><small id="airStatus" role="status"></small><button type="button" id="airConnect">CONECTAR BLE</button><small>En la radio abrí MENU 0 3 8. Mantené FICO TUNE en primer plano.</small><label><input type="checkbox" id="airEnable"> Consultar ADS-B por matrícula</label><small>Envía solo la matrícula a <a href="https://www.adsb.lol/" target="_blank" rel="noopener">ADSB.lol</a> · ODbL 1.0</small><div id="airNet"></div><small id="airError" role="alert"></small></div>'+
+'</style><div class="av"><strong>ACARS · RX · v2.5.4</strong><small id="airStatus" role="status"></small><button type="button" id="airConnect">CONECTAR BLE</button><small>En la radio abrí MENU 0 3 8. Mantené FICO TUNE en primer plano.</small><label><input type="checkbox" id="airEnable"> Consultar ADS-B por matrícula</label><small>Envía solo la matrícula a <a href="https://www.adsb.lol/" target="_blank" rel="noopener">ADSB.lol</a> · ODbL 1.0</small><div id="airNet"></div><small id="airError" role="alert"></small></div>'+
 '<label>Vuelo y matrícula<select id="airSelect"></select></label><div class="av"><b id="airName"></b><small id="airMeta"></small><div id="airGrid" class="grid"></div><a id="airMap" hidden target="_blank" rel="noopener">Ver posición en OpenStreetMap ↗</a><details><summary>Mensajes originales y controles de integridad</summary><pre id="airRaw"></pre></details></div><button id="airExport">Exportar historial JSON</button> <button id="airExample">Ver ejemplo separado</button>';
 const el=id=>document.getElementById('air'+id), sel=el('Select'), enable=el('Enable');
 sel.parentElement.after(el('Example'));
@@ -24,7 +24,8 @@ const clock=t=>new Date(t).toLocaleTimeString('es-UY',{hour12:false});
 const canonical=s=>s.trim().toUpperCase().replace(/[^A-Z0-9]/g,'');
 function callsign(s){
  const m=canonical(s).match(/^([A-Z]{2,3})(\d+)([A-Z]?)$/);
- return m?(({LA:'LAN',AR:'ARG',JA:'JAT'})[m[1]]||m[1])+Number(m[2])+m[3]:canonical(s);
+ return m?(({LA:'LAN',AR:'ARG',JA:'JAT',JJ:'TAM',AD:'AZU',AV:'AVA',CM:'CMP',FO:'FBZ',
+  WJ:'JES',JZ:'JAP',LP:'LPE',OB:'BOV',PZ:'LAP',QT:'TPA',UC:'LCO',ZP:'AZP'})[m[1]]||m[1])+Number(m[2])+m[3]:canonical(s);
 }
 const units={alt:['Altitud baro.','ft'],gs:['Vel. suelo','kt'],track:['Derrota','°'],rate:['Var. vertical','ft/min'],sat:['Temp. exterior','°C'],wind:['Viento desde','°'],ws:['Vel. viento','kt'],ias:['Vel. indicada','kt'],tas:['Vel. verdadera','kt'],heading:['Rumbo magnético','°'],mach:['Mach',''],n11:['◉ Motor 1 · N1','%'],n12:['◉ Motor 2 · N1','%'],n21:['Motor 1 · N2','%'],n22:['Motor 2 · N2','%'],egt1:['EGT 1','°C'],egt2:['EGT 2','°C']};
 let db, flights=[], selected='', demo=false, busy=false, querying=false, lastVersion='', lastSession, retry=0;
@@ -56,7 +57,7 @@ function render(){
  sel.replaceChildren(...(opts.length?opts:[new Option('Esperando mensajes','')]));
  sel.value=f?.id||'';
  el('Name').textContent=f?(demo?'SIMULACIÓN':f.flight+' · '+f.reg):'Sin vuelos recibidos';
- el('Meta').textContent=f?(demo?'Datos ficticios, sin conexión':(f.icao||'Sin enlace ADS-B')+' · '+f.messages.length+' mensajes · '+clock(f.at)):'';
+ el('Meta').textContent=f?(demo?'Datos ficticios, sin conexión':(f.icao||'Sin enlace ADS-B')+' · '+f.messages.length+(f.messages.length===1?' mensaje · ':' mensajes · ')+clock(f.at)):'';
  el('Grid').replaceChildren();
  for(const [k,[label,u]] of Object.entries(units)){
   if(/^n[12]|^egt/.test(k))continue;
@@ -154,7 +155,7 @@ async function sync(){
   if(h.length!==10||h[5]>16)throw Error('Cabecera incompatible');
   const version=view(h).getUint32(6,true);
   el('Error').textContent='';
-  const summary='BLE · '+(h[0]&1?'Escuchando ':'En pausa · ')+(view(h).getUint32(1,true)/100000).toFixed(3)+' MHz · '+h[5]+' mensajes en radio';
+  const summary='BLE · '+(h[0]&1?'Escuchando ':'En pausa · ')+(view(h).getUint32(1,true)/100000).toFixed(3)+' MHz · '+h[5]+(h[5]===1?' mensaje en radio':' mensajes en radio');
   status.textContent=summary;
   if(lastSession===session&&version===lastVersion){status.textContent+=' · Al día '+clock(Date.now());return;}
   for(let i=0;i<h[5];i++){
@@ -163,7 +164,7 @@ async function sync(){
    if(ad.session!==session)return;
    await ingest(msg);
    status.textContent=summary+' · Recibidos '+(i+1)+'/'+h[5];
-   if(!i)render();
+   if(!i){render();lookup();}
   }
   lastSession=session;lastVersion=version;el('Error').textContent='';render();lookup();
  }catch(e){
@@ -206,7 +207,7 @@ async function lookup(){
 }
 enable.checked=localStorage.getItem('airOnline')==='yes';
 enable.onchange=()=>{localStorage.setItem('airOnline',enable.checked?'yes':'no');render();lookup();};
-sel.onchange=()=>{selected=sel.value;render();};
+sel.onchange=()=>{selected=sel.value;render();lookup();};
 el('Example').onclick=()=>{demo=!demo;render();};
 el('Export').onclick=()=>{
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({flights,source:'ADSB.lol · ODbL 1.0 / ACARS'},null,2)],{type:'application/json'}));
@@ -219,7 +220,12 @@ open.onerror=()=>el('Error').textContent='Almacenamiento local no disponible';
 open.onsuccess=()=>{
  const read=open.result.transaction('flights').objectStore('flights').getAll();
  read.onsuccess=()=>{
-  flights=read.result;db=open.result;render();sync();lookup();
+  flights=read.result;
+  for(const f of flights){
+   const normalized=canonical(f.reg)+'|'+callsign(f.flight);
+   if(f.key!==normalized){f.key=normalized;f.checked=0;f.status='';}
+  }
+  db=open.result;render();sync();lookup();
   window.addEventListener('flightSync',sync);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync();});
   setInterval(sync,12000);setInterval(lookup,15000);
