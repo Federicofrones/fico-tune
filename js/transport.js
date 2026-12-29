@@ -1141,6 +1141,8 @@
         const hello = await this.session.hello('FicoTune');
         this.helloInfo = hello;
         this.hasFerriteF = !!hello.hasFerriteF;
+        this.readAcars = !this.isSim() && !this.hasFerriteF && /(?:^|[^0-9])0[.]9[.]19(?![0-9])/.test(hello.version);
+        this._subMask = (this._subMask & ~64) | (this.readAcars ? 64 : 0);
         this.bleDarkState = { bleDark: false, screenDark: false, backlightPct: 100 };
         if (!hello.mayGo) {
           this.awaitingPin = true;
@@ -1285,7 +1287,7 @@
 
     async setSubscriptionMask(mask) {
       // Mantener siempre UI | STATE para sincronización bidireccional con botones físicos
-      const eff = mask | FL.SUB.UI | FL.SUB.STATE;
+      const eff = mask | FL.SUB.UI | FL.SUB.STATE | (this.readAcars ? 64 : 0);
       if (eff === this._subMask) return;
       this._subMask = eff;
       if (this.connected && this.session) {
