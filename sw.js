@@ -1,15 +1,16 @@
-const CACHE = 'fico-tune-v2.5.2';
+const CACHE = 'fico-tune-v2.5.3';
 const ASSETS = [
   './',
   './index.html',
-  './js/flights.js?v=2.5.2',
+  './vuelos-253.html',
+  './js/flights.js?v=2.5.3',
   './js/readers.js?v=2.5',
   './js/cockpit.js?v=2.5',
   './decoder-notices.txt',
   './js/weather.js?v=2.5',
   './manifest.webmanifest',
   './js/ferrite-link.js?v=2.5',
-  './js/transport.js?v=2.5.2',
+  './js/transport.js?v=2.5.3',
   './js/app.js?v=2.5',
   './js/sections.js?v=2.5',
   './icons/icon-180.png',
