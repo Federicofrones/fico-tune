@@ -2197,7 +2197,7 @@ input.bad{border-color:#a64133;background:#2a1d1a}
 })();
 
 </script>
-<script src="js/app.js?v=2.6.4"></script>
+<script src="js/app.js?v=3.0.0"></script>
 <script src="js/sections.js?v=2.5"></script>
 <script src="js/readers.js?v=2.5"></script>
 <script>
@@ -2210,7 +2210,7 @@ root.innerHTML='<style>'+
 '#secFlights .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:10px 0}#secFlights .cell{background:#1c3038;padding:9px;border-radius:6px}'+
 '#secFlights small,#secFlights summary{display:block;color:#b4cdd3;font-size:11px}#secFlights b{display:block;font:bold 18px/1.6 monospace;color:#a2f9d0}#secFlights .old b{color:#e5bd88}'+
 '#secFlights select,#secFlights button{max-width:100%;min-height:44px;margin:5px 0;padding:7px;font-size:12px}#secFlights select{width:100%;background:#18252e;color:white;border:1px solid #60808a}#secFlights a{color:#94e4dc}#secFlights input{width:auto}#secFlights pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}'+
-'</style><div class="av"><strong>ACARS · RX · v2.6.4</strong><small id="airStatus" role="status"></small><button type="button" id="airConnect">CONECTAR BLE</button><small>En la radio abrí MENU 0 3 8. Mantené FICO TUNE en primer plano.</small><label><input type="checkbox" id="airEnable"> Consultar ADS-B por matrícula</label><small>Envía solo la matrícula a <a href="https://www.adsb.lol/" target="_blank" rel="noopener">ADSB.lol</a> · ODbL 1.0</small><div id="airNet"></div><small id="airError" role="alert"></small></div>'+
+'</style><div class="av"><strong>ACARS · RX · v3.0.0</strong><small id="airStatus" role="status"></small><button type="button" id="airConnect">CONECTAR BLE</button><small>En la radio abrí MENU 0 3 8. Mantené FICO TUNE en primer plano.</small><label><input type="checkbox" id="airEnable"> Consultar ADS-B por matrícula</label><small>Envía solo la matrícula a <a href="https://www.adsb.lol/" target="_blank" rel="noopener">ADSB.lol</a> · ODbL 1.0</small><div id="airNet"></div><small id="airError" role="alert"></small></div>'+
 '<label>Vuelo y matrícula<select id="airSelect"></select></label><div class="av"><b id="airName"></b><small id="airMeta"></small><div id="airGrid" class="grid"></div><a id="airMap" hidden target="_blank" rel="noopener">Ver posición en OpenStreetMap ↗</a><details><summary>Mensajes originales y controles de integridad</summary><pre id="airRaw"></pre></details></div><button id="airExport">Exportar historial JSON</button> <button id="airExample">Ver ejemplo separado</button>';
 const el=id=>document.getElementById('air'+id), sel=el('Select'), enable=el('Enable');
 sel.parentElement.after(el('Example'));
@@ -2236,6 +2236,12 @@ const example={id:'demo',reg:'DEMO',flight:'Ejemplo ficticio',at:Date.now(),mess
 function merge(f,values,at,source){
  for(const [k,v] of Object.entries(values)){
   if(!Number.isFinite(v)||f.fields[k]?.at>=at) continue;
+  if(k==='alt'||k==='gs'){
+   f.series??={};
+   const prev=f.fields[k];
+   const points=f.series[k]??(prev?[[prev.at,prev.v]]:[]);
+   f.series[k]=[...points,[at,v]].slice(-160);
+  }
   f.fields[k]={v,at,source,prev:f.fields[k]?.v};
  }
 }
@@ -2275,7 +2281,7 @@ function render(){
   el('Grid').append(box);
  }
  window.renderCockpit?.(f);
- window.flightWeather?.(f);
+ window.flightWeather?.(f);window.deckUpdate?.(f,flights);
  const map=el('Map'),pos=f?.pos;
  map.hidden=!pos||demo;
  if(pos){map.href='https://www.openstreetmap.org/?mlat='+pos.lat+'&mlon='+pos.lon;map.textContent='Posición '+(pos.source||'ADS-B')+' · '+clock(pos.at)+' ↗';}
@@ -2320,6 +2326,7 @@ function decode(m){
 async function ingest(m){
  const reg=canonical(m.reg),flight=callsign(m.flight);
  let f=flights.find(x=>x.key===reg+'|'+flight&&Math.abs(x.at-m.at)<4*3600000);
+ const isNew=!f;
  if(!f){
   f={id:crypto.randomUUID(),key:reg+'|'+flight,reg:m.reg||'Sin matrícula',flight:m.flight||'Sin vuelo',at:m.at,messages:[],fields:{}};
   flights.push(f);
@@ -2339,6 +2346,7 @@ async function ingest(m){
   }
  }
  await write(f);
+ if(isNew&&m.valid)window.deckNotify?.(f);
 }
 let syncPending=false;
 async function sync(){
@@ -2348,7 +2356,7 @@ async function sync(){
  el('Connect').textContent=ad?.connected?'SINCRONIZAR AHORA':'CONECTAR BLE';
  if(!ad?.connected||!ad.readAcars||!session){
   lastSession=null;el('Error').textContent='';
-  status.textContent=ad?.connected?'Sin lectura ACARS · '+(ad.helloInfo?.version||'')+' · Requiere Ferrite oficial 0.9.19': 'Bluetooth desconectado · Historial local';return;
+  window.deckProgress?.(0,0);status.textContent=ad?.connected?'Sin lectura ACARS · '+(ad.helloInfo?.version||'')+' · Requiere Ferrite oficial 0.9.19': 'Bluetooth desconectado · Historial local';return;
  }
  busy=true;
  status.textContent='Bluetooth conectado · Consultando la radio…';
@@ -2359,13 +2367,13 @@ async function sync(){
   const version=view(h).getUint32(6,true);
   el('Error').textContent='';
   const summary='BLE · '+(h[0]&1?'Escuchando ':'En pausa · ')+(view(h).getUint32(1,true)/100000).toFixed(3)+' MHz · '+h[5]+(h[5]===1?' mensaje en radio':' mensajes en radio');
-  status.textContent=summary;
-  if(lastSession===session&&version===lastVersion){status.textContent+=' · Al día '+clock(Date.now());return;}
+  status.textContent=summary;window.deckProgress?.(0,h[5]);
+  if(lastSession===session&&version===lastVersion){window.deckProgress?.(h[5],h[5]);status.textContent+=' · Al día '+clock(Date.now());return;}
   for(let i=0;i<h[5];i++){
    if(ad.session!==session)return;
    const msg=await readMessage(session,i,version);
    if(ad.session!==session)return;
-   await ingest(msg);
+   await ingest(msg);window.deckProgress?.(i+1,h[5]);
    status.textContent=summary+' · Recibidos '+(i+1)+'/'+h[5];
    if(!i){render();lookup();}
   }
@@ -2399,7 +2407,7 @@ async function lookup(){
   if(matches.length!==1||!Number.isFinite(at)||Math.abs(at-Date.now())>120000||Math.abs(at-f.validAt)>1800000){
    f.status='Sin coincidencia reciente y única · '+clock(now);
   }else{
-   f.icao=a.hex;f.status='ADSB.lol · '+(a.type||'')+' · '+a.flight.trim()+' · '+clock(at);
+   f.model=a.t||f.model;f.icao=a.hex;f.status='ADSB.lol · '+(a.type||'')+' · '+a.flight.trim()+' · '+clock(at);
    merge(f,{alt:a.alt_baro,gs:a.gs,track:a.track,rate:a.baro_rate,ias:a.ias,tas:a.tas,heading:a.mag_heading,mach:a.mach,sat:a.oat,wind:a.wd,ws:a.ws},at,'ADSB.lol');
    const posTime=ts-a.seen_pos*1000;
    if(Number.isFinite(a.lat)&&Number.isFinite(a.lon)&&Math.abs(a.lat)<=90&&Math.abs(a.lon)<=180&&Math.abs(posTime-now)<120000&&posTime>(f.pos?.at||0))f.pos={lat:a.lat,lon:a.lon,at:posTime};
@@ -2418,7 +2426,7 @@ el('Export').onclick=()=>{
 };
 render();
 window.flightAtlas={
- local:()=>flights,
+ redraw:render,local:()=>flights,
  match:a=>{
   const reg=canonical(a.r||''),flight=callsign(a.flight||'');
   if(!reg||!flight)return null;
@@ -2451,5 +2459,5 @@ open.onsuccess=()=>{
 <script src="js/cockpit.js?v=2.5"></script>
 <script src="js/weather.js?v=2.5"></script>
 <script src="map/leaflet.js"></script>
-<script src="map/plata.js"></script>
-<script>window.FicoSections.selectModule('acars',{source:'radio'});</script></body></html>
+<script src="map/plata.js?v=3.0.0"></script>
+<link rel="stylesheet" href="map/deck.css?v=3.0.0"><script src="js/deck.js?v=3.0.0"></script><script>window.FicoSections.selectModule('acars',{source:'radio'});</script></body></html>

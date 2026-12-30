@@ -1,0 +1,96 @@
+
+.dActive{--bg:#071719;--dc:#102528;--ink:#ecfaf6;--mut:#a2bfbf;--mint:#85f5c0;--line:#294749;--sky:#8fdff1;background:var(--bg);padding:0 0 90px}
+.dActive.dLight{--bg:#faf8f2;--dc:#fff;--ink:#102e43;--mut:#456071;--mint:#027868;--line:#cbdad7;--sky:#14637e}
+.dActive #fdg{background:var(--bg);border:none;box-shadow:none;color:var(--ink);max-width:550px;padding:12px 14px}
+.dActive #fdg .brand,.dActive #fdg .brand span{color:var(--ink);font:660 22px system-ui;letter-spacing:3px}
+.dActive .subtitle,.dActive .navstrip,.dActive .foot{display:none}
+.dActive .header{margin:0 0 8px}
+.dActive #linkPill{color:var(--mint);background:none;box-shadow:none}
+.dActive #secFlights{--mint:inherit;--sky:inherit;--line:inherit;color:var(--ink);font:14px/1.45 system-ui}
+.dActive #secFlights :is(.av,.engine,.cell,select,button),.deckDock{background:var(--dc);border:1px solid var(--line);box-shadow:none;text-shadow:none;border-radius:13px;color:var(--ink)}
+.dActive #secFlights .av{margin:8px 0;padding:11px}
+.dActive #secFlights .drow,.dtabs,.deckDock{display:flex;align-items:center;gap:6px;justify-content:space-between}
+.dActive #secFlights .drow button{margin:0;min-height:32px;flex:none;padding:5px 10px;color:var(--mint)}
+.dActive #secFlights small,.dActive #secFlights #dTotal{font:12px/1.5 system-ui;color:var(--mut)}
+.dActive #secFlights a,.dActive #secFlights summary{color:var(--sky)}
+.dActive #secFlights :is(b,.flightLab strong){color:var(--mint)}
+.dActive #secFlights #airName{font:700 20px system-ui;letter-spacing:.3px}
+.dActive #secFlights button{font:600 12px system-ui;letter-spacing:0;flex:1;min-width:0}
+.dActive #secFlights .dtabs button{padding:6px 1px}
+.dActive #secFlights button[aria-pressed=true],.dActive #secFlights #airConnect{background:var(--mint);color:var(--bg);border-color:transparent}
+.dActive #secFlights #airConnect{min-height:36px;padding:6px 11px}
+.dActive #secFlights .settings{display:inline-block;margin-left:6px;vertical-align:middle}
+.dActive #secFlights .settings[open]{display:block}
+.dActive #secFlights #airSelect{margin:0;padding:9px;font-size:14px}
+.dActive #secFlights>label{font-size:0;gap:0}
+#dProgress{width:100%;height:7px;accent-color:var(--mint)}
+#secFlights[data-tab]:not([data-tab=plane]) :is(.profile,#airGrid,.graphs+.av,.graphs,#airMap),
+#secFlights[data-tab]:not([data-tab=msg]) :is(.rawdata,.flightLab),
+#secFlights[data-tab=radar] .flightDeck>:nth-child(n+4),
+#secFlights[data-tab=engine] .flightDeck>:nth-child(-n+3),
+#secFlights:is([data-tab=msg],[data-tab=plane]) .flightDeck{display:none}
+.dActive #secFlights .scope{display:block;background:radial-gradient(circle at 50% 40%,#23e69a1a,transparent 66%);border:none;padding:0}
+.dActive #secFlights .scope svg{max-width:clamp(205px,33vh,300px);margin:auto;filter:drop-shadow(0 0 7px #25ef9d33)}
+.dActive #secFlights .scope>div+div{display:grid;grid-template-columns:repeat(3,1fr);text-align:center;gap:4px;margin-bottom:10px}
+.dActive #secFlights .scope>div+div b{grid-row:2;font:700 clamp(14px,4.25vw,21px) system-ui}
+.dActive #secFlights .scope>div+div small{font-size:10px;letter-spacing:1px}
+.dActive #secFlights .engine{padding:12px 4px}
+.dActive #secFlights .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+#secFlights .profile,#secFlights .trend{margin:14px 0;padding:14px 0;border-block:1px solid var(--line)}
+#dLogo{width:42px;background:white;border-radius:12px}
+#dArt{color:var(--ink);margin:12px 0}
+#dRoute{font:bold 18px/1.4 system-ui;margin:8px 0}
+.trend svg{color:var(--mint);background:repeating-linear-gradient(transparent 0 17px,var(--line) 18px)}
+.deckDock,.flightNotice{position:fixed;left:50%;transform:translateX(-50%);width:min(100%,550px);z-index:1700;bottom:0;padding:6px 8px calc(6px + env(safe-area-inset-bottom));border-radius:18px 18px 0 0}
+.deckDock button{padding:4px;background:none;box-shadow:none;border:none;color:var(--mut);font:600 12px system-ui;letter-spacing:0}
+.deckDock button:first-child{color:var(--mint)}
+.deckDock button svg{width:24px;height:24px;margin:0 auto 4px}
+.flightNotice{bottom:92px;width:min(90%,380px);background:#85f5c0;color:#062521;border-radius:15px;z-index:10010;padding:15px;font:600 14px system-ui}
+#plata #dLayers{position:absolute;top:62px;right:10px;z-index:1110;background:#061a27f5;color:#e0f9fa;border:1px solid #345266;border-radius:11px;max-width:245px;max-height:calc(100% - 74px);overflow:auto}
+#dLayers summary{padding:10px;cursor:pointer;font-weight:600}
+#dLayers label,#dLayers a,#dLayers small{display:block;margin:6px 12px 10px}
+#plata #dLayers input{width:18px;height:18px;vertical-align:middle;accent-color:#85f5c0}
+#plata #dLayers a{color:#83dfee}
+#pMap .fixTag{color:#84eaff;font:bold 16px monospace;text-shadow:0 1px 3px black}
+#pMap .fixTag span{display:none;font-size:10px}
+.fixNames #pMap .fixTag span{display:block}
+.deckDock[hidden],.flightNotice[hidden],#secFlights [hidden]{display:none!important}
+
+
+.dActive #secFlights #airConnect{font-size:11px}
+.dActive #secFlights .settings summary{font-size:11px}
+.dActive #secFlights .drow strong{letter-spacing:1px;font:700 13px system-ui}
+.dActive #secFlights .scope svg text{fill:var(--mint)}
+.dActive #secFlights .scope svg circle[r="84"]{stroke:var(--mint);stroke-width:1.4}
+.dActive #secFlights .scope>div+div{margin-top:12px}
+.dActive #secFlights .scope>div+div b{font-size:clamp(14px,4.05vw,20px)}
+.dActive #secFlights .scope>div+div small{color:var(--mut)}
+.dActive #secFlights .dMeters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:center;margin-top:18px}
+.dActive #secFlights .dMeters b{margin-top:-23%;color:var(--ink);font-size:16px}
+.dActive #secFlights .dMeters small{font-size:10px}
+.dActive #secFlights .dtabs button[aria-pressed=true]{background:var(--mint);color:var(--bg)}
+.dActive #secFlights .av:first-child{padding:9px 11px}
+.dActive #secFlights #airStatus{margin:4px 0}
+.dActive #secFlights #airName{font-family:system-ui}
+.dActive #secFlights .eyebrow{margin-top:10px}
+.dActive #secFlights .engine svg{background:#0c222b;border-radius:50%}
+.dActive #secFlights #airError:not(:empty){color:#ef8a69;font-weight:bold}
+.dActive #secFlights .profile .drow{justify-content:flex-start}
+
+.dActive #secFlights .observation{font:600 12px system-ui;color:var(--mint);margin-top:4px}
+.dActive #secFlights .historic{color:#ffcb76}
+.dActive.dLight #secFlights .historic{color:#965500}
+.dActive #secFlights .av:first-child{display:flex;align-items:center;flex-wrap:wrap;gap:3px 10px}
+.dActive #secFlights .av:first-child>:is(.drow,progress,#airStatus,#airError,details[open]){width:100%}
+.dActive #secFlights #airConnect{flex:0 0 auto;margin:0}
+.dActive #secFlights .settings{margin:0}
+.dActive #secFlights .scope svg{max-width:clamp(185px,30vh,285px)}
+.dActive #secFlights #airError:empty{display:none}
+.dActive #secFlights #airMeta{font-size:11px}
+.dActive #secFlights .profile #dArt svg{filter:drop-shadow(0 4px 6px #0002)}
+.dActive #secFlights .flightLab pre{color:var(--ink);background:var(--dc)}
+.dActive #secFlights .flightLab summary{overflow-wrap:anywhere}
+.dActive #secFlights #airSelect{white-space:nowrap;text-overflow:ellipsis}
+.dActive #secFlights .settings[open]{min-width:0}
+.dActive #secFlights .settings input{flex-shrink:0}
+.dActive #secFlights #airNet{overflow-wrap:anywhere}

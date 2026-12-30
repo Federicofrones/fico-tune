@@ -191,7 +191,7 @@ function init(){
   L.marker(loc,{interactive:false,keyboard:false,zIndexOffset:-1200,icon:L.divIcon({className:'cityTag'+(loc===home?' home':''),iconSize:[116,19],iconAnchor:[58,4],html:'<i></i><span>'+text+'</span>'})}).addTo(map);
  }
  markers=L.layerGroup().addTo(map);
- map.on('moveend',draw);
+ map.on('moveend',draw);window.deckLayers?.(map);
  new ResizeObserver(()=>{if(!panel.hidden)map.invalidateSize()}).observe($('pMap'));
 }
 function list(){
@@ -238,7 +238,7 @@ function draw(){
   if(trail.length>1)L.polyline(trail.map(p=>[p.lat,p.lon]),{interactive:false,color:focused?'#7addff':a.f?'#43ffbe':'#ffce67',weight:focused?3:1.5,opacity:focused?.92:.56}).addTo(markers);
   const icon=course===null?'<circle cx="16" cy="16" r="6"/>':'<path d="M16 1 Q18 1 18 6 L18 12 30 19 30 22 18 18 17.6 25 22 29 22 31 16 29 10 31 10 29 14.4 25 14 18 2 22 2 19 14 12 14 6 Q14 1 16 1Z"/>';
   const show=focused||a.f||map.getZoom()>=9.5;
-  const html='<svg viewBox="0 0 32 32" style="transform:rotate('+(course||0)+'deg)" fill="currentColor" stroke="#071625" stroke-width="1.1">'+icon+'</svg>'+(show?'<span>'+name(a)+'</span>':'');
+  const html='<svg viewBox="0 0 32 32" style="transform:rotate('+(course||0)+'deg)" fill="currentColor" stroke="#071625" stroke-width="1.1">'+icon+'</svg>'+(show?'<span>'+name(a)+(focused&&clean(a.r)&&clean(a.r)!==name(a)?' · '+clean(a.r):'')+'</span>':'');
   L.marker(loc,{title:name(a),alt:name(a),zIndexOffset:focused?3000:a.f?1400:0,icon:L.divIcon({className:'planeIcon'+(a.f?' rx':'')+(focused?' focusPlane':''),iconSize:[40,40],html})}).on('click',()=>choose(a.hex,false)).addTo(markers);
  }
  $('pOpen').hidden=!current?.f;
@@ -288,7 +288,7 @@ async function refresh(){
 function open(){
  if(!panel.hidden)return;
  previous=document.activeElement;oldOverflow=document.body.style.overflow;document.body.style.overflow='hidden';panel.hidden=false;
- if(!map){init();fit()}else map.invalidateSize();
+ if(!map){init();fit()}else map.invalidateSize();window.deckLayers?.(map);
  $('pClose').focus();refresh();timer=setInterval(refresh,10000);
 }
 function close(){
@@ -318,6 +318,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')n.hidden?close():$('
 document.addEventListener('visibilitychange',refresh);
 $('btnPlata').onclick=open;
 const direct=location.pathname.endsWith('/mapa-notam.html');
+window.activePlata=()=>map;
 const atlas=location.pathname.endsWith('/zonas.html');
 if(atlas||direct||location.pathname.endsWith('/mapa.html')||location.hash==='#mapa'){
  window.FicoSections.selectModule('acars',{source:'radio'});

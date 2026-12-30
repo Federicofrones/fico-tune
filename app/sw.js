@@ -1,18 +1,18 @@
-const CACHE = 'fico-tune-v2.6.4';
+const CACHE = 'fico-tune-v3.0.0';
 const ASSETS = [
   './',
   './index.html',
-  './radio-ble-264.html','./radio-ble.html','./zonas.html','./mapa-notam.html','./mapa.html','./map/leaflet.css','./map/leaflet.js','./map/plata.js','./map/plata.css',
+  './radio-ble-264.html','./radio-ble.html','./zonas.html','./mapa-notam.html','./mapa.html','./map/leaflet.css','./map/leaflet.js','./map/plata.js?v=3.0.0','./cabina.html','./map/deck.css?v=3.0.0','./js/deck.js?v=3.0.0','./map/plata.css',
   './vuelos-254.html',
-  './js/flights.js?v=2.6.4',
+  './js/flights.js?v=3.0.0',
   './js/readers.js?v=2.5',
   './js/cockpit.js?v=2.5',
   './decoder-notices.txt',
   './js/weather.js?v=2.5',
   './manifest.webmanifest',
   './js/ferrite-link.js?v=2.5',
-  './js/transport.js?v=2.6.4',
-  './js/app.js?v=2.6.4',
+  './js/transport.js?v=3.0.0',
+  './js/app.js?v=3.0.0',
   './js/sections.js?v=2.5',
   './icons/icon-180.png',
   './icons/icon-192.png',
