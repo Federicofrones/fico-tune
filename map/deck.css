@@ -94,3 +94,10 @@
 .dActive #secFlights .settings[open]{min-width:0}
 .dActive #secFlights .settings input{flex-shrink:0}
 .dActive #secFlights #airNet{overflow-wrap:anywhere}
+
+#pMap .fixTag i{display:block;width:6px;height:6px;margin:7px;border:1px solid #9bd1dc;border-radius:50%;background:#112f40}
+#pMap .fixTag span{position:absolute;top:5px;left:17px;font:10px system-ui;color:#bbdae0}
+#pMap .leaflet-tile-pane{filter:invert(1) hue-rotate(183deg) saturate(.68) brightness(.95);opacity:.69}
+#pMap .cityTag span{background:none;text-shadow:0 1px 4px #03121d,0 0 3px #03121d;font:600 12px system-ui;color:#d2e4eb}
+#pMap .cityTag.home span{color:#9ae7cc;background:#072433bd}
+#plata #dLayers{max-width:min(220px,72vw)}
