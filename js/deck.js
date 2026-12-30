@@ -6,7 +6,7 @@ const controls=one('.av'),card=$('airName').parentElement;
 controls.insertAdjacentHTML('afterbegin','<div class="drow"><strong>ACARS · RX</strong><span id="dTotal"></span><button id="dTheme"></button></div><progress id="dProgress" value="0" max="1"></progress>');
 controls.querySelector(':scope > strong').hidden=true;
 const settings=make('details','settings');
-settings.innerHTML='<summary>Recepción y servicios · v3.1</summary>';
+settings.innerHTML='<summary>Recepción y servicios · v3.2</summary>';
 for(const x of [...controls.children])if(x.matches('label,small:not(#airStatus):not(#airError),#airNet'))settings.append(x);
 settings.insertAdjacentHTML('beforeend','<label><input type="checkbox" id="dLookup"> Ruta, compañía y modelo</label><small>Envía el indicativo y, si existe, el código ICAO del avión a <a href="https://www.adsbdb.com/" target="_blank" rel="noopener">adsbdb</a>. El logo se consulta por aerolínea en Google.</small><label><input type="checkbox" id="dAlert"> Avisos de vuelos nuevos</label>');
 controls.append(settings);
