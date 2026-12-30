@@ -70,3 +70,5 @@
 #pMap .leaflet-popup-content-wrapper,#pMap .leaflet-popup-tip{background:#0b202e;color:#e9f7ff}
 #pMap .leaflet-popup-content{font:13px/1.4 system-ui;margin:14px 20px}
 #pMap .zoneText{margin-top:7px;max-height:16vh;overflow:auto;white-space:pre-line;font:12px/1.4 monospace}
+
+#plata #pBle{color:var(--green);margin-left:auto}#plata #pNotam{margin-left:0}@media(max-width:420px){#plata header small{display:none}#plata header button{padding:6px}#plata header{gap:4px;padding:9px}}

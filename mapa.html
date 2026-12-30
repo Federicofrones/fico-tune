@@ -93,7 +93,9 @@ input.bad{border-color:#a64133;background:#2a1d1a}
 
 <!-- Gaveta de enlace BLE y PIN -->
 <div class="screen panel" id="linkPanel" hidden>
-  <p id="linkInfo">Modo DEMO: sin radio conectada. Los valores son de ejemplo local.</p>
+  <button type="button" id="btnAllBle" style="width:100%;min-height:46px;color:#a2f9d0;margin-bottom:9px">BUSCAR TODOS LOS BLE</button>
+  <p>Si la radio no aparece, buscá sin filtro y elegí únicamente tu Radtel. Cerrá otras pestañas o apps conectadas a la radio.</p>
+  <p id="linkInfo" role="status">Modo DEMO: sin radio conectada. Los valores son de ejemplo local.</p>
   <form class="entry" id="pinForm" hidden autocomplete="off">
     <input id="pinInput" type="password" inputmode="numeric" pattern="[0-9]{4,6}" maxlength="6" placeholder="PIN Bluetooth (4–6 dígitos)" aria-label="PIN Bluetooth de la radio">
     <button type="submit">PIN</button>
@@ -362,11 +364,11 @@ input.bad{border-color:#a64133;background:#2a1d1a}
 <div class="foot"><span id="footLeft">RT-950 PRO · FERRITE</span><span id="footRight">CX0048</span></div>
 </div>
 <script src="js/ferrite-link.js?v=2.5"></script>
-<script src="js/transport.js?v=2.6.2"></script>
-<script src="js/app.js?v=2.5"></script>
+<script src="js/transport.js?v=2.6.3"></script>
+<script src="js/app.js?v=2.6.3"></script>
 <script src="js/sections.js?v=2.5"></script>
 <script src="js/readers.js?v=2.5"></script>
-<script src="js/flights.js?v=2.6.2"></script>
+<script src="js/flights.js?v=2.6.3"></script>
 <script src="js/cockpit.js?v=2.5"></script>
 <script src="js/weather.js?v=2.5"></script>
 <script src="map/leaflet.js"></script>

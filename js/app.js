@@ -631,17 +631,30 @@
       moveMeter(st.signal.valid ? st.signal.eqDbm : -127);
     };
 
-    $('btnConnect').onclick = async () => {
+    let pairing = false;
+    $('btnAllBle').onclick = () => pairRadio('scanAll');
+    $('btnConnect').onclick = () => pairRadio('auto');
+    async function pairRadio(kind) {
+      if (pairing) return;
+      pairing = true;
+      $('btnAllBle').disabled = $('btnConnect').disabled = true;
       $('btnConnect').classList.add('active');
       $('btnSim').classList.remove('active');
       $('btnDemo').classList.remove('active');
       try {
-        const res = await adapter.connect('auto');
+        const res = await adapter.connect(kind);
         if (!res.needPin) {
           $('linkPanel').hidden = true;
           $('linkPill').setAttribute('aria-expanded', 'false');
         }
-      } catch { /* mensaje ya mostrado en linkInfo */ }
+      } catch (err) {
+        $('linkPanel').hidden = false;
+        $('linkPill').setAttribute('aria-expanded','true');
+        if (err.name === 'NotFoundError') $('linkInfo').textContent = 'No se eligió una radio o falta el servicio FFE0. Probá buscar todos los BLE.';
+      } finally {
+        pairing = false;
+        $('btnAllBle').disabled = $('btnConnect').disabled = false;
+      }
     };
 
     $('btnSim').onclick = async () => {

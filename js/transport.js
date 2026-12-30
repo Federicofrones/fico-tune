@@ -28,14 +28,14 @@
       this._q = Promise.resolve(); this._lastChunkAt = 0; this.paceMs = FL.BLE_PACE_MS;
     }
     setPace(ms) { this.paceMs = Math.max(4, ms); }
-    async connect() {
+    async connect(unfiltered = false) {
       if (!navigator.bluetooth) {
         throw new Error(isIOSDevice()
           ? 'Safari iOS bloquea Web Bluetooth. Abre esta URL HTTPS en Bluefy (App Store) o usa Capacitor iOS.'
           : 'Web Bluetooth requiere HTTPS o localhost en Chrome/Edge.');
       }
       this.device = await navigator.bluetooth.requestDevice({
-        filters: [{ services: [0xFFE0] }],
+        ...(unfiltered ? {acceptAllDevices: true} : {filters: [{ services: [0xFFE0] }]}),
         optionalServices: [FL.BLE_SERVICE_UUID, FL.BLE_CTRL_SERVICE_UUID],
       });
       this.device.addEventListener('gattserverdisconnected', () => { if (this.onClose) this.onClose(); });
@@ -1125,7 +1125,7 @@
               : 'Navegador sin Web Bluetooth. Usa Chrome/Edge en HTTPS o localhost.');
           }
         }
-        this.deviceName = await this.port.connect();
+        this.deviceName = await this.port.connect(kind === 'scanAll');
         this.port.onClose = () => this._handleUnexpectedClose();
         this.session = new FL.LinkSession(this.port);
         this.session.onLiveUi = (ui) => { this._lastLiveAt = performance.now(); this._ingestUi(ui, true); };

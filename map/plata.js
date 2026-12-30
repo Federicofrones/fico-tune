@@ -3,7 +3,7 @@
 const $=id=>document.getElementById(id);
 const panel=document.createElement('div');
 panel.id='plata';panel.hidden=true;panel.setAttribute('role','dialog');panel.setAttribute('aria-label','Mapa de vuelos del Río de la Plata');
-panel.innerHTML='<header><div><small>FICO TUNE · TRÁFICO AÉREO</small><b>Río de la Plata</b><div id="pState" role="status">Buscando posiciones…</div></div><button id="pNotam">NOTAM</button><button id="pClose">Volver</button></header>'+
+panel.innerHTML='<header><div><small>FICO TUNE · TRÁFICO AÉREO</small><b>Río de la Plata</b><div id="pState" role="status">Buscando posiciones…</div></div><button id="pBle">BLE</button><button id="pNotam">NOTAM</button><button id="pClose">Volver</button></header>'+
  '<div class="mapFrame"><div id="pMap" aria-label="Mapa interactivo de aeronaves"></div><div class="float"><button id="pFit">Región</button><select id="pCities" aria-label="Acercar a ciudad"><option value="">Ciudades</option><option value="sj">San José</option><option value="mvd">Montevideo</option><option value="ba">Buenos Aires</option></select><button id="pRx" aria-pressed="false">Solo ACARS</button></div></div>'+
  '<div id="pCard"><div class="pRow"><div><div id="pName">Vuelos</div><small id="pModel"></small></div><select id="pSelect" aria-label="Seleccionar aeronave"></select></div><div id="pNumbers"></div><small id="pDetails"></small><button hidden id="pOpen">Abrir ficha ACARS</button></div>'+
  '<footer><span class="amber">● ADS-B</span><span class="mint">● ACARS local</span><a href="https://www.adsb.lol/" target="_blank" rel="noopener">ADSB.lol · ODbL</a><span>Uso informativo</span></footer>';
@@ -294,6 +294,17 @@ function open(){
 function close(){
  if(panel.hidden)return;
  panel.hidden=true;document.body.style.overflow=oldOverflow;clearInterval(timer);previous?.focus();
+}
+function showRadio(){
+ close();
+ $('linkPanel').hidden=false;
+ $('linkPill').setAttribute('aria-expanded','true');
+ window.scrollTo(0,0);
+}
+$('pBle').onclick=showRadio;
+if(location.pathname.endsWith('/radio-ble.html')){
+ window.FicoSections.selectModule('acars',{source:'radio'});
+ showRadio();
 }
 $('pClose').onclick=close;$('pFit').onclick=fit;
 $('pCities').onchange=e=>{
