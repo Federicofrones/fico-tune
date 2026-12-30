@@ -302,7 +302,7 @@ function showRadio(){
  window.scrollTo(0,0);
 }
 $('pBle').onclick=showRadio;
-if(location.pathname.endsWith('/radio-ble.html')){
+if(/\/radio-ble(?:-264)?\.html$/.test(location.pathname)){
  window.FicoSections.selectModule('acars',{source:'radio'});
  showRadio();
 }

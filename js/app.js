@@ -650,7 +650,6 @@
       } catch (err) {
         $('linkPanel').hidden = false;
         $('linkPill').setAttribute('aria-expanded','true');
-        if (err.name === 'NotFoundError') $('linkInfo').textContent = 'No se eligió una radio o falta el servicio FFE0. Probá buscar todos los BLE.';
       } finally {
         pairing = false;
         $('btnAllBle').disabled = $('btnConnect').disabled = false;

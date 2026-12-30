@@ -34,13 +34,17 @@
           ? 'Safari iOS bloquea Web Bluetooth. Abre esta URL HTTPS en Bluefy (App Store) o usa Capacitor iOS.'
           : 'Web Bluetooth requiere HTTPS o localhost en Chrome/Edge.');
       }
+      this.stage = 'B1 · Búsqueda y selección en Bluefy';
       this.device = await navigator.bluetooth.requestDevice({
         ...(unfiltered ? {acceptAllDevices: true} : {filters: [{ services: [0xFFE0] }]}),
         optionalServices: [FL.BLE_SERVICE_UUID, FL.BLE_CTRL_SERVICE_UUID],
       });
+      this.stage = 'B2 · Enlace con el dispositivo';
       this.device.addEventListener('gattserverdisconnected', () => { if (this.onClose) this.onClose(); });
       const server = await this.device.gatt.connect();
+      this.stage = 'B3 · Servicio de radio FFE0';
       const svc = await server.getPrimaryService(0xFFE0);
+      this.stage = 'B4 · Canal FFE1';
       this.ch = await svc.getCharacteristic(0xFFE1);
       try {
         const ctrlSvc = await server.getPrimaryService(FL.BLE_CTRL_SERVICE_UUID);
@@ -48,9 +52,10 @@
       } catch {
         this.ctrlCh = null;
       }
+      this.stage = 'B5 · Activar recepción';
       this.ch.addEventListener('characteristicvaluechanged', (e) => {
         const v = e.target.value;
-        if (this.onData) this.onData(new Uint8Array(v.buffer, v.byteOffset, v.byteLength).slice());
+        if (this.onData) this.onData((ArrayBuffer.isView(v) ? new Uint8Array(v.buffer,v.byteOffset,v.byteLength) : new Uint8Array(v)).slice());
       });
       await this.ch.startNotifications();
       return this.device.name || 'RT-950 PRO';
@@ -62,8 +67,8 @@
       buf[0] = 0x3F; buf[1] = 0x3F; buf[2] = 0x3F; buf[3] = 0x3F; buf[4] = 0x02;
       if (typeof crypto !== 'undefined' && crypto.getRandomValues) crypto.getRandomValues(buf.subarray(5));
       else for (let i = 5; i < 20; i++) buf[i] = Math.floor(Math.random() * 256);
-      if (this.ctrlCh.writeValueWithResponse) await this.ctrlCh.writeValueWithResponse(buf);
-      else await this.ctrlCh.writeValue(buf);
+      if (this.ctrlCh.writeValueWithResponse) await this.ctrlCh.writeValueWithResponse(buf.buffer);
+      else await this.ctrlCh.writeValue(buf.buffer);
       await FL.sleep(220); // dejar drenar eco `!!!!` del módulo antes del HELLO de prueba
       return true;
     }
@@ -72,7 +77,7 @@
         for (let i = 0; i < bytes.length; i += FL.BLE_CHUNK) {
           const elapsed = performance.now() - this._lastChunkAt;
           if (elapsed < this.paceMs) await FL.sleep(this.paceMs - elapsed);
-          const part = bytes.slice(i, i + FL.BLE_CHUNK);
+          const part = Uint8Array.from(bytes.slice(i, i + FL.BLE_CHUNK)).buffer;
           if (this.ch.writeValueWithoutResponse) await this.ch.writeValueWithoutResponse(part);
           else await this.ch.writeValue(part);
           this._lastChunkAt = performance.now();
@@ -119,7 +124,7 @@
         for (let i = 0; i < bytes.length; i += FL.BLE_CHUNK) {
           const elapsed = performance.now() - this._lastChunkAt;
           if (elapsed < FL.BLE_PACE_MS) await FL.sleep(FL.BLE_PACE_MS - elapsed);
-          const part = bytes.slice(i, i + FL.BLE_CHUNK);
+          const part = Uint8Array.from(bytes.slice(i, i + FL.BLE_CHUNK)).buffer;
           let hex = '';
           for (let k = 0; k < part.length; k++) hex += part[k].toString(16).padStart(2, '0');
           await this.ble.writeWithoutResponse({
@@ -1137,7 +1142,9 @@
           if (this.connected && this.session) this.session.subscribe(this._subMask, 5, false).catch(() => {});
         };
 
+        this.port.stage = 'B6 · Sincronización Ferrite';
         await this.session.sync();
+        this.port.stage = 'B7 · Identificación Ferrite';
         const hello = await this.session.hello('FicoTune');
         this.helloInfo = hello;
         this.hasFerriteF = !!hello.hasFerriteF;
@@ -1149,11 +1156,15 @@
           this._emitConn('pin', `PIN Bluetooth requerido por ${this.deviceName} · ${hello.version}.`);
           return { needPin: true };
         }
+        this.port.stage = 'B8 · Lectura inicial';
         await this._completeSetup();
         return { needPin: false };
       } catch (err) {
+        const stage = this.port?.stage || 'B0 · Inicio de Bluetooth';
+        const detail = (typeof err === 'string' ? err : err?.message || err?.error?.message || err?.error || err?.name || err?.code);
+        const hint = stage.startsWith('B1') ? ' Si la lista está vacía, revisá el permiso Bluetooth de Bluefy y que la radio no esté conectada a otra app.' : '';
         await this.disconnect(true);
-        this._emitConn('disconnected', err.message || 'No se pudo conectar por Bluetooth.');
+        this._emitConn('disconnected', stage + ' · ' + (detail || 'Sin detalle del navegador') + hint);
         throw err;
       }
     }
