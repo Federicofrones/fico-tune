@@ -93,7 +93,9 @@ input.bad{border-color:#a64133;background:#2a1d1a}
 
 <!-- Gaveta de enlace BLE y PIN -->
 <div class="screen panel" id="linkPanel" hidden>
-  <p id="linkInfo">Modo DEMO: sin radio conectada. Los valores son de ejemplo local.</p>
+  <button type="button" id="btnAllBle" style="width:100%;min-height:46px;color:#a2f9d0;margin-bottom:9px">BUSCAR TODOS LOS BLE</button>
+  <p>Si la radio no aparece, buscá sin filtro y elegí únicamente tu Radtel. Cerrá otras pestañas o apps conectadas a la radio.</p>
+  <p id="linkInfo" role="status">Modo DEMO: sin radio conectada. Los valores son de ejemplo local.</p>
   <form class="entry" id="pinForm" hidden autocomplete="off">
     <input id="pinInput" type="password" inputmode="numeric" pattern="[0-9]{4,6}" maxlength="6" placeholder="PIN Bluetooth (4–6 dígitos)" aria-label="PIN Bluetooth de la radio">
     <button type="submit">PIN</button>
@@ -393,14 +395,14 @@ input.bad{border-color:#a64133;background:#2a1d1a}
       this._q = Promise.resolve(); this._lastChunkAt = 0; this.paceMs = FL.BLE_PACE_MS;
     }
     setPace(ms) { this.paceMs = Math.max(4, ms); }
-    async connect() {
+    async connect(unfiltered = false) {
       if (!navigator.bluetooth) {
         throw new Error(isIOSDevice()
           ? 'Safari iOS bloquea Web Bluetooth. Abre esta URL HTTPS en Bluefy (App Store) o usa Capacitor iOS.'
           : 'Web Bluetooth requiere HTTPS o localhost en Chrome/Edge.');
       }
       this.device = await navigator.bluetooth.requestDevice({
-        filters: [{ services: [0xFFE0] }],
+        ...(unfiltered ? {acceptAllDevices: true} : {filters: [{ services: [0xFFE0] }]}),
         optionalServices: [FL.BLE_SERVICE_UUID, FL.BLE_CTRL_SERVICE_UUID],
       });
       this.device.addEventListener('gattserverdisconnected', () => { if (this.onClose) this.onClose(); });
@@ -1490,7 +1492,7 @@ input.bad{border-color:#a64133;background:#2a1d1a}
               : 'Navegador sin Web Bluetooth. Usa Chrome/Edge en HTTPS o localhost.');
           }
         }
-        this.deviceName = await this.port.connect();
+        this.deviceName = await this.port.connect(kind === 'scanAll');
         this.port.onClose = () => this._handleUnexpectedClose();
         this.session = new FL.LinkSession(this.port);
         this.session.onLiveUi = (ui) => { this._lastLiveAt = performance.now(); this._ingestUi(ui, true); };
@@ -2184,7 +2186,7 @@ input.bad{border-color:#a64133;background:#2a1d1a}
 })();
 
 </script>
-<script src="js/app.js?v=2.5"></script>
+<script src="js/app.js?v=2.6.3"></script>
 <script src="js/sections.js?v=2.5"></script>
 <script src="js/readers.js?v=2.5"></script>
 <script>
@@ -2197,7 +2199,7 @@ root.innerHTML='<style>'+
 '#secFlights .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:10px 0}#secFlights .cell{background:#1c3038;padding:9px;border-radius:6px}'+
 '#secFlights small,#secFlights summary{display:block;color:#b4cdd3;font-size:11px}#secFlights b{display:block;font:bold 18px/1.6 monospace;color:#a2f9d0}#secFlights .old b{color:#e5bd88}'+
 '#secFlights select,#secFlights button{max-width:100%;min-height:44px;margin:5px 0;padding:7px;font-size:12px}#secFlights select{width:100%;background:#18252e;color:white;border:1px solid #60808a}#secFlights a{color:#94e4dc}#secFlights input{width:auto}#secFlights pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}'+
-'</style><div class="av"><strong>ACARS · RX · v2.6.2</strong><small id="airStatus" role="status"></small><button type="button" id="airConnect">CONECTAR BLE</button><small>En la radio abrí MENU 0 3 8. Mantené FICO TUNE en primer plano.</small><label><input type="checkbox" id="airEnable"> Consultar ADS-B por matrícula</label><small>Envía solo la matrícula a <a href="https://www.adsb.lol/" target="_blank" rel="noopener">ADSB.lol</a> · ODbL 1.0</small><div id="airNet"></div><small id="airError" role="alert"></small></div>'+
+'</style><div class="av"><strong>ACARS · RX · v2.6.3</strong><small id="airStatus" role="status"></small><button type="button" id="airConnect">CONECTAR BLE</button><small>En la radio abrí MENU 0 3 8. Mantené FICO TUNE en primer plano.</small><label><input type="checkbox" id="airEnable"> Consultar ADS-B por matrícula</label><small>Envía solo la matrícula a <a href="https://www.adsb.lol/" target="_blank" rel="noopener">ADSB.lol</a> · ODbL 1.0</small><div id="airNet"></div><small id="airError" role="alert"></small></div>'+
 '<label>Vuelo y matrícula<select id="airSelect"></select></label><div class="av"><b id="airName"></b><small id="airMeta"></small><div id="airGrid" class="grid"></div><a id="airMap" hidden target="_blank" rel="noopener">Ver posición en OpenStreetMap ↗</a><details><summary>Mensajes originales y controles de integridad</summary><pre id="airRaw"></pre></details></div><button id="airExport">Exportar historial JSON</button> <button id="airExample">Ver ejemplo separado</button>';
 const el=id=>document.getElementById('air'+id), sel=el('Select'), enable=el('Enable');
 sel.parentElement.after(el('Example'));
