@@ -186,10 +186,7 @@ function init(){
  L.control.zoom({position:'bottomright'}).addTo(map);
  const tiles=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:15,attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>',keepBuffer:1}).addTo(map);
  tiles.on('tileerror',()=>{$('pMap').style.backgroundColor='#152f3e'});
- for(const km of [50,100,150,200])L.circle(home,{radius:km*1000,weight:1,opacity:.49,color:'#7fd8d6',fill:false,dashArray:'3 6',interactive:false}).addTo(map);
- for(const [loc,text,shift] of [[home,'San José de Mayo',0],[[-34.905,-56.165],'Montevideo',1],[[-34.604,-58.382],'Buenos Aires',0]]){
-  L.marker(loc,{interactive:false,keyboard:false,zIndexOffset:-1200,icon:L.divIcon({className:'cityTag'+(loc===home?' home':''),iconSize:[116,19],iconAnchor:[58,4],html:'<i></i><span>'+text+'</span>'})}).addTo(map);
- }
+ L.marker(home,{interactive:false,keyboard:false,zIndexOffset:-1200,icon:L.divIcon({className:'cityTag home',iconSize:[116,19],iconAnchor:[58,4],html:'<span>San José de Mayo</span>'})}).addTo(map);
  markers=L.layerGroup().addTo(map);
  map.on('moveend',draw);window.deckLayers?.(map);
  new ResizeObserver(()=>{if(!panel.hidden)map.invalidateSize()}).observe($('pMap'));
@@ -215,16 +212,6 @@ function draw(){
  $('pMap').classList.toggle('closeUp',map.getZoom()>=8.75);
  const rows=list(),visible=rows.filter(a=>map.getBounds().contains([a.lat,a.lon]));
  markers.clearLayers();
- const bounds=$('pMap').getBoundingClientRect();
- const pixels=visible.map(a=>map.latLngToContainerPoint([a.lat,a.lon]));
- for(const label of document.querySelectorAll('#pMap .cityTag span')){
-  const box=label.parentElement.getBoundingClientRect();
-  const x=box.x-bounds.x+box.width/2,y=box.y-bounds.y;
-  const places=[[0,0],[0,-41],[0,19],[0,-60],[32,0],[-32,0]];
-  const offset=places.find(([dx,dy])=>x+dx>52&&x+dx<bounds.width-52&&!pixels.some(pt=>Math.abs(pt.x-x-dx)<62&&Math.abs(pt.y-y-21-dy)<21))||[0,0];
-  if(box.width&&offset[1])L.polyline([[x,y+4],[x+offset[0],y+21+offset[1]]].map(pt=>map.containerPointToLatLng(pt)),{interactive:false,color:'#c0e5ea',weight:1.2,opacity:.85}).addTo(markers);
-  label.style.position='relative';label.style.top=offset[1]+'px';label.style.left=offset[0]+'px';
- }
  const current=rows.find(a=>a.hex===chosen);
  if(!current)chosen='';
  const tag=lastTime?' · '+clock(lastTime):'';
@@ -235,9 +222,9 @@ function draw(){
  for(const a of rows){
   const focused=a.hex===chosen,loc=[a.lat,a.lon],course=Number.isFinite(a.track)?a.track:null;
   const trail=trails.get(a.hex)||[];
-  if(trail.length>1)L.polyline(trail.map(p=>[p.lat,p.lon]),{interactive:false,color:focused?'#7addff':a.f?'#43ffbe':'#ffce67',weight:focused?3:1.5,opacity:focused?.92:.56}).addTo(markers);
+  if(focused&&trail.length>1)L.polyline(trail.map(p=>[p.lat,p.lon]),{interactive:false,color:'#7addff',weight:2,opacity:.7}).addTo(markers);
   const icon=course===null?'<circle cx="16" cy="16" r="6"/>':'<path d="M16 1 Q18 1 18 6 L18 12 30 19 30 22 18 18 17.6 25 22 29 22 31 16 29 10 31 10 29 14.4 25 14 18 2 22 2 19 14 12 14 6 Q14 1 16 1Z"/>';
-  const show=focused||a.f||map.getZoom()>=9.5;
+  const show=focused||map.getZoom()>=11;
   const html='<svg viewBox="0 0 32 32" style="transform:rotate('+(course||0)+'deg)" fill="currentColor" stroke="#071625" stroke-width="1.1">'+icon+'</svg>'+(show?'<span>'+name(a)+(focused&&clean(a.r)&&clean(a.r)!==name(a)?' · '+clean(a.r):'')+'</span>':'');
   L.marker(loc,{title:name(a),alt:name(a),zIndexOffset:focused?3000:a.f?1400:0,icon:L.divIcon({className:'planeIcon'+(a.f?' rx':'')+(focused?' focusPlane':''),iconSize:[40,40],html})}).on('click',()=>choose(a.hex,false)).addTo(markers);
  }
@@ -320,7 +307,7 @@ $('btnPlata').onclick=open;
 const direct=location.pathname.endsWith('/mapa-notam.html');
 window.activePlata=()=>map;
 const atlas=location.pathname.endsWith('/zonas.html');
-if(atlas||direct||location.pathname.endsWith('/mapa.html')||location.hash==='#mapa'){
+if(atlas||direct||location.pathname.endsWith('/mapa.html')||location.pathname.endsWith('/mapa-claro.html')||location.hash==='#mapa'){
  window.FicoSections.selectModule('acars',{source:'radio'});
  open();if(direct)$('pNotam').click();else if(atlas)updateNotices();
 }

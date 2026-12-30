@@ -135,18 +135,19 @@ window.deckLayers=map=>{
  if($('dLayers')){if($('dRain').checked)$('dRain').onchange();return;}
  const frame=map.getContainer().parentElement;
  const menu=make('details','');menu.id='dLayers';
- menu.innerHTML='<summary>Capas</summary><label><input type="checkbox" id="dRain"> Precipitaciones</label><small id="rainTime"></small><a href="https://www.rainviewer.com/" target="_blank" rel="noopener">RainViewer ↗</a><label><input type="checkbox" id="dATS"> Aerovías y puntos</label><small>5 tramos de Uruguay · referencia estática</small><a target="_blank" rel="noopener" href="https://dinacia.gub.uy/sites/default/files/aip/2026-05/Enr3%20%286%29.pdf">DINACIA · ENR 3 ↗</a><small>Uso informativo · cobertura parcial</small>';
+ menu.innerHTML='<summary>Capas</summary><label><input type="checkbox" id="dRain"> Precipitaciones</label><small id="rainTime"></small><a href="https://www.rainviewer.com/" target="_blank" rel="noopener">RainViewer ↗</a><label><input type="checkbox" id="dATS"> Aerovías</label><label><input type="checkbox" id="dFixes"> Puntos de navegación</label><small>5 tramos de Uruguay · referencia estática</small><a target="_blank" rel="noopener" href="https://dinacia.gub.uy/sites/default/files/aip/2026-05/Enr3%20%286%29.pdf">DINACIA · ENR 3 ↗</a><small>Uso informativo · cobertura parcial</small>';
  frame.append(menu);
- const paths=L.layerGroup(),fixes={CRR:[344957.8,560130.5],LDS:[345129.9,550530.2],DORVO:[344258,573102],TOKAM:[344653,564256],LUCIO:[350318,555218],DAGUS:[350217,560725],UGIMI:[345858,565302],MONSA:[342056,561053],ASIVA:[335026,562035],DRACA:[342524,562227],TESAD:[333931,570052],KOSPI:[344202,563856],NEMAS:[343503,571111],SUCA:[342705,574601]};
+ const paths=L.layerGroup(),navPoints=L.layerGroup(),fixes={CRR:[344957.8,560130.5],LDS:[345129.9,550530.2],DORVO:[344258,573102],TOKAM:[344653,564256],LUCIO:[350318,555218],DAGUS:[350217,560725],UGIMI:[345858,565302],MONSA:[342056,561053],ASIVA:[335026,562035],DRACA:[342524,562227],TESAD:[333931,570052],KOSPI:[344202,563856],NEMAS:[343503,571111],SUCA:[342705,574601]};
  const decimal=n=>-(Math.floor(n/10000)+Math.floor(n%10000/100)/60+n%100/3600);
  for(const [key,p] of Object.entries(fixes))fixes[key]=p.map(decimal);
  for(const [route,names] of Object.entries({A305:'DORVO TOKAM CRR LDS',A306:'LDS LUCIO DAGUS UGIMI',W19:'CRR MONSA ASIVA',W25:'CRR DRACA TESAD',W29:'CRR KOSPI NEMAS SUCA'})){
-  L.polyline(names.split(' ').map(k=>fixes[k]),{weight:2,dashArray:'7 6',color:'#70deff'}).bindPopup(route+' · '+names).addTo(paths);
+  L.polyline(names.split(' ').map(k=>fixes[k]),{weight:1.2,opacity:.52,color:'#97e4ee'}).bindPopup(route+' · '+names).addTo(paths);
  }
  for(const [name,p] of Object.entries(fixes)){
-  L.marker(p,{icon:L.divIcon({className:'fixTag',html:'△<span>'+name+'</span>',iconSize:[20,20]})}).bindPopup(name+' · DINACIA ENR 3').addTo(paths);
+  L.marker(p,{icon:L.divIcon({className:'fixTag',html:'<i></i><span>'+name+'</span>',iconSize:[20,20]})}).bindPopup(name+' · DINACIA ENR 3').addTo(navPoints);
  }
  const zoom=()=>frame.classList.toggle('fixNames',map.getZoom()>=9);zoom();map.on('zoomend',zoom);
+ $('dFixes').onchange=e=>e.target.checked?navPoints.addTo(map):navPoints.remove();
  $('dATS').onchange=e=>e.target.checked?paths.addTo(map):paths.remove();
  let layer,loading=false;
  map.createPane('rainRadar');map.getPane('rainRadar').style.cssText='z-index:340;pointer-events:none';
