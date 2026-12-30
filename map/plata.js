@@ -307,7 +307,7 @@ $('btnPlata').onclick=open;
 const direct=location.pathname.endsWith('/mapa-notam.html');
 window.activePlata=()=>map;
 const atlas=location.pathname.endsWith('/zonas.html');
-if(atlas||direct||location.pathname.endsWith('/mapa.html')||location.pathname.endsWith('/mapa-claro.html')||location.hash==='#mapa'){
+if(atlas||direct||location.pathname.endsWith('/mapa.html')||location.pathname.endsWith('/mapa-claro.html')||location.pathname.endsWith('/tormentas.html')||location.hash==='#mapa'){
  window.FicoSections.selectModule('acars',{source:'radio'});
  open();if(direct)$('pNotam').click();else if(atlas)updateNotices();
 }
