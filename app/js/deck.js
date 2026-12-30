@@ -6,7 +6,7 @@ const controls=one('.av'),card=$('airName').parentElement;
 controls.insertAdjacentHTML('afterbegin','<div class="drow"><strong>ACARS · RX</strong><span id="dTotal"></span><button id="dTheme"></button></div><progress id="dProgress" value="0" max="1"></progress>');
 controls.querySelector(':scope > strong').hidden=true;
 const settings=make('details','settings');
-settings.innerHTML='<summary>Recepción y servicios · v3.0</summary>';
+settings.innerHTML='<summary>Recepción y servicios · v3.1</summary>';
 for(const x of [...controls.children])if(x.matches('label,small:not(#airStatus):not(#airError),#airNet'))settings.append(x);
 settings.insertAdjacentHTML('beforeend','<label><input type="checkbox" id="dLookup"> Ruta, compañía y modelo</label><small>Envía el indicativo y, si existe, el código ICAO del avión a <a href="https://www.adsbdb.com/" target="_blank" rel="noopener">adsbdb</a>. El logo se consulta por aerolínea en Google.</small><label><input type="checkbox" id="dAlert"> Avisos de vuelos nuevos</label>');
 controls.append(settings);
@@ -132,11 +132,11 @@ window.flightAtlas.redraw();
 if(location.pathname.endsWith('/cabina.html'))window.FicoSections.selectModule('acars',{source:'radio'});
 
 window.deckLayers=map=>{
- if($('dLayers')){if($('dRain').checked)$('dRain').onchange();return;}
+ if($('dLayers')){window.refreshStorm?.();if($('dRain').checked)$('dRain').onchange();return;}
  const frame=map.getContainer().parentElement;
  const menu=make('details','');menu.id='dLayers';
- menu.innerHTML='<summary>Capas</summary><label><input type="checkbox" id="dRain"> Precipitaciones</label><small id="rainTime"></small><a href="https://www.rainviewer.com/" target="_blank" rel="noopener">RainViewer ↗</a><label><input type="checkbox" id="dATS"> Aerovías</label><label><input type="checkbox" id="dFixes"> Puntos de navegación</label><small>5 tramos de Uruguay · referencia estática</small><a target="_blank" rel="noopener" href="https://dinacia.gub.uy/sites/default/files/aip/2026-05/Enr3%20%286%29.pdf">DINACIA · ENR 3 ↗</a><small>Uso informativo · cobertura parcial</small>';
- frame.append(menu);
+ menu.innerHTML='<summary>Capas</summary><label><input type="checkbox" id="dRain"> Radar · cobertura parcial</label><small id="rainTime"></small><a href="https://www.rainviewer.com/" target="_blank" rel="noopener">RainViewer ↗</a><label><input type="checkbox" id="dATS"> Aerovías</label><label><input type="checkbox" id="dFixes"> Puntos de navegación</label><small>5 tramos de Uruguay · referencia estática</small><a target="_blank" rel="noopener" href="https://dinacia.gub.uy/sites/default/files/aip/2026-05/Enr3%20%286%29.pdf">DINACIA · ENR 3 ↗</a><small>Uso informativo · cobertura parcial</small>';
+ frame.append(menu);window.initStorm?.(map,frame,menu);
  const paths=L.layerGroup(),navPoints=L.layerGroup(),fixes={CRR:[344957.8,560130.5],LDS:[345129.9,550530.2],DORVO:[344258,573102],TOKAM:[344653,564256],LUCIO:[350318,555218],DAGUS:[350217,560725],UGIMI:[345858,565302],MONSA:[342056,561053],ASIVA:[335026,562035],DRACA:[342524,562227],TESAD:[333931,570052],KOSPI:[344202,563856],NEMAS:[343503,571111],SUCA:[342705,574601]};
  const decimal=n=>-(Math.floor(n/10000)+Math.floor(n%10000/100)/60+n%100/3600);
  for(const [key,p] of Object.entries(fixes))fixes[key]=p.map(decimal);
