@@ -102,8 +102,6 @@
 #pMap .cityTag.home span{color:#9ae7cc;background:#072433bd}
 #plata #dLayers{max-width:min(220px,72vw)}
 
-#plata #wxPill{position:absolute;bottom:23px;left:8px;max-width:calc(100% - 73px);font:600 11px/1.4 system-ui;letter-spacing:0;padding:5px 9px;min-height:31px;z-index:580;color:#b9f7ef;background:#081924ed;text-align:left}
-#plata .mapFrame:has(#zoneToggle:not([hidden])) #wxPill{bottom:70px}
 #plata #dLayers{overscroll-behavior:contain;max-width:min(262px,80vw)}
 #plata #dLayers .stormOptions{padding:3px 0;border-block:1px solid #315566}
 #plata #dLayers label{display:flex;align-items:center;gap:6px;font-size:14px;min-height:29px}
@@ -111,6 +109,16 @@
 #plata #dLayers small:empty{display:none}
 #plata #dLayers a{font-size:12px}
 #pMap .wxDetail{max-height:22vh;overflow:auto;white-space:pre-line}
-#pMap .wxValue b{display:block;padding:4px 5px;border-radius:7px;color:white;background:#081d2fe8;text-align:center;font:600 12px/1.3 system-ui}
-#pMap .wxValue i{display:inline-block;color:#88ffd9;font:700 17px/1 system-ui;margin-right:4px}
-#pMap .wxValue span{display:block;color:#90daff}
+
+#plata .wxBar,#plata #wxCaption{position:absolute;bottom:26px;left:10px;z-index:560;display:flex;gap:6px}
+#plata .wxBar button,#plata #wxCaption{background:#061a27ed;color:#bdf8ef;letter-spacing:0;font:600 12px system-ui;min-height:36px;padding:7px 10px;border-radius:10px}
+#plata #wxCaption{bottom:68px;max-width:calc(100% - 80px);pointer-events:none}
+#plata .mapFrame:has(#zoneToggle:not([hidden])) .wxBar{bottom:68px}
+#plata .mapFrame:has(#zoneToggle:not([hidden])) #wxCaption{bottom:110px}
+#plata .wxAlpha input{width:88%!important;margin:0 6%}
+#plata .wxBar[hidden],#plata #wxCaption[hidden],#plata .wxAlpha[hidden]{display:none}
+#pMap .wxValue{display:grid;place-items:center;pointer-events:auto}
+#pMap .wxValue svg{width:19px;filter:drop-shadow(0 1px 2px #00101d)}
+#pMap .wxValue em{width:8px;height:8px;border-radius:50%;background:#7ddaff;border:1px solid #061828}
+#pMap .wxBolt{filter:drop-shadow(0 1px 2px #06111f)}
+#pMap .cityTag.home span{position:relative;top:15px;font-size:11px}

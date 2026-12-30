@@ -12,24 +12,90 @@ window.initStorm=(map,frame,menu)=>{
  menu.querySelector('summary').after(box);
  const pill=document.createElement('button');pill.id='wxPill';frame.append(pill);
  const toggled=id=>$('wx'+id).checked;
+ const alpha=document.createElement('div');
+ alpha.className='wxAlpha';
+ alpha.innerHTML='<label>Opacidad de nubes <output id="wxPct"></output></label><input id="wxOpacity" aria-label="Opacidad de nubes" type="range" min="5" max="100" step="5">';
+ $('timeir').after(alpha);
+ const slider=$('wxOpacity');
+ slider.value=localStorage.getItem('stormOpacity')||65;
+ const opacity=()=>Number(slider.value)/100;
+ let latest=0,historyLayer=null,job=0,timer=null;
+ slider.oninput=()=>{
+  $('wxPct').textContent=slider.value+' %';
+  layers.ir?.setOpacity(opacity());historyLayer?.setOpacity(opacity());
+  localStorage.setItem('stormOpacity',slider.value);
+ };
+ slider.oninput();
+ const bar=document.createElement('div');bar.className='wxBar';
+ const play=document.createElement('button');play.id='wxPlay';play.textContent='▶ 1 h';play.title='Reproducir nubes de la última hora';
+ bar.append(pill,play);frame.append(bar);
+ const caption=document.createElement('div');caption.id='wxCaption';caption.hidden=true;frame.append(caption);
+ const cache=new Map();
+ function stop(){
+  job++;clearInterval(timer);timer=null;
+  historyLayer?.remove();historyLayer=null;
+  if(toggled('ir')&&layers.ir)layers.ir.addTo(map);
+  play.textContent='▶ 1 h';caption.hidden=true;
+ }
+ async function animate(){
+  if(timer!==null){stop();return}
+  const id=++job;
+  timer=-1;play.textContent='■ Salir';menu.open=false;
+  caption.hidden=false;caption.textContent='Buscando imágenes GOES…';
+  const times=Array.from({length:7},(_,i)=>latest-(6-i)*600000);
+  for(const t of cache.keys())if(!times.includes(t))cache.delete(t);
+  let cursor=0,done=0;
+  async function load(){
+   while(cursor<times.length&&job===id){
+    const t=times[cursor++];
+    if(!cache.has(t)){
+     try{
+      const [image]=await satellite('ir',t);
+      if(job!==id)return;
+      cache.set(t,image);
+     }catch{}
+    }
+    if(job===id)caption.textContent='Nubes GOES · '+(++done)+' / 7';
+   }
+  }
+  await Promise.all([load(),load()]);
+  if(job!==id)return;
+  const list=times.filter(t=>cache.has(t));
+  if(list.length<2){caption.textContent='Historial insuficiente · tocá Salir';return}
+  layers.ir?.remove();
+  let index=0;
+  function step(){
+   const t=list[index];
+   historyLayer?.remove();historyLayer=cache.get(t).setOpacity(opacity()).addTo(map);
+   caption.textContent='Nubes '+clock(t).slice(-5)+' · '+(index+1)+'/'+list.length+' · Solo nubes en reproducción';
+   index=(index+1)%list.length;
+  }
+  step();timer=setInterval(step,1250);
+ }
+ play.onclick=animate;
+ new MutationObserver(()=>{if($('plata').hidden)stop()}).observe($('plata'),{attributes:true,attributeFilter:['hidden']});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
  function status(id,txt){
   state[id]=txt;$('time'+id).textContent=txt;
   const keys=Object.keys(labels).filter(toggled);
   pill.hidden=!keys.length;
-  pill.textContent=keys.map(k=>({alerts:'INUMET',glm:'Rayos',ir:'GOES',precip:'Lluvia',wind:'Viento'})[k]+' '+(state[k]||'…').split(' · ')[0]).join('  /  ');
+  pill.textContent='◷ Horarios'+(keys.some(k=>state[k]?.startsWith('Sin datos'))?' !':'');
+  play.hidden=!toggled('ir')||!latest;
+  alpha.hidden=!toggled('ir');
+  bar.hidden=!keys.length;
  }
  pill.onclick=()=>{menu.open=true;menu.scrollTop=0};
  const pane=(name,z)=>{map.createPane(name);map.getPane(name).style.cssText='z-index:'+z+';pointer-events:none'};
- pane('infrarrojo',310);pane('descargas',355);
+ pane('infrarrojo',310);pane('descargas',425);pane('localWx',450);
  async function get(url){
   const r=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(23000)});
   if(!r.ok)throw Error('Sin respuesta');
   return r;
  }
  // The INUMET products are rectangular latitude/longitude charts. Convert each row to Web Mercator.
- async function satellite(id){
-  const r=await get(base+id),t=Date.parse(r.headers.get('X-Observation'));
-  if(!Number.isFinite(t)||Date.now()-t>3600000)throw Error();
+ async function satellite(id,stamp){
+  const r=await get(base+id+(stamp?'/'+stamp:'')),t=Date.parse(r.headers.get('X-Observation'));
+  if(!Number.isFinite(t)||(stamp?t!==stamp:Date.now()-t>3600000))throw Error();
   const img=new Image(),url=URL.createObjectURL(await r.blob());
   try{img.src=url;await img.decode()}finally{URL.revokeObjectURL(url)}
   const glm=id==='glm',top=glm?48:45,bottom=glm?745:820;
@@ -50,9 +116,34 @@ window.initStorm=(map,frame,menu)=>{
    if(glm){if(hi-lo<60||hi<90||(x>785&&y>535)||(x<225&&y<110))a[i+3]=0}
    else a[i+3]=(x<225&&y<110)?0:hi-lo>34?185:Math.round(hi*.42);
   }
+  if(glm){
+   const group=L.layerGroup(),bins=new Map();
+   for(let y=1;y<canvas.height;y+=2)for(let x=1;x<930;x+=2){
+    const i=(y*930+x)*4;
+    if(!a[i+3])continue;
+    const key=Math.floor(x/18)+','+Math.floor(y/18);
+    const rank=a[i+2]>a[i]?2:a[i+1]>100?1:0;
+    const cell=bins.get(key)||{count:0,rank:3};
+    cell.count++;
+    if(rank<cell.rank){cell.x=x;cell.y=y;cell.rank=rank}
+    bins.set(key,cell);
+   }
+   const placed=[];
+   for(const c of [...bins.values()].sort((a,b)=>a.rank-b.rank||b.count-a.count)){
+    if(c.count<3||placed.some(p=>Math.hypot(p.x-c.x,p.y-c.y)<21))continue;
+    const lat=map.unproject([0,y1+c.y*(y2-y1)/canvas.height],8).lat;
+    const lon=west+c.x*(east-west)/930;
+    if(lat< -40||lat> -29||lon< -64||lon> -51)continue;
+    placed.push(c);
+    const color=['#fff69a','#ffb44e','#94cfff'][c.rank];
+    L.marker([lat,lon],{pane:'descargas',interactive:false,keyboard:false,icon:L.divIcon({className:'wxBolt',iconSize:[14,19],html:'<svg viewBox="0 0 16 22"><path fill="'+color+'" stroke="#263245" stroke-width="1.1" d="M9 1 1 13h6l-2 8L15 8H9l3-7Z"/></svg>'})}).addTo(group);
+   }
+   return [group,clock(t)+' · Zonas aproximadas, no rayos individuales. Amarillo <15 min, naranja 15–30, azul 30–45 antes de la imagen.'];
+  }
   ctx.putImageData(data,0,0);
-  const layer=L.imageOverlay(canvas.toDataURL(),[[south,west],[north,east]],{pane:glm?'descargas':'infrarrojo',interactive:false,attribution:'<a href="https://www.inumet.gub.uy/tiempo/satelite" target="_blank">INUMET · GOES-19</a>'});
-  return [layer,(Date.now()-t>1800000?'Anterior ':'')+clock(t)+' · '+(glm?'Descargas antes de la imagen · rojo <15 min, naranja 15–30, azul 30–45. Se omite la franja gris de 45–60 min.':'Infrarrojo · banda 13')];
+  const layer=L.imageOverlay(canvas.toDataURL(),[[south,west],[north,east]],{opacity:opacity(),pane:'infrarrojo',interactive:false,attribution:'<a href="https://www.inumet.gub.uy/tiempo/satelite" target="_blank">INUMET · GOES-19</a>'});
+  if(!stamp){latest=t;cache.set(t,layer);for(const key of cache.keys())if(key<t-3600000)cache.delete(key)}
+  return [layer,(Date.now()-t>1800000?'Anterior ':'')+clock(t)+' · Infrarrojo · banda 13'];
  }
  async function alerts(){
   const data=await (await get(base+'alerts')).json();
@@ -84,17 +175,17 @@ window.initStorm=(map,frame,menu)=>{
   const g=L.layerGroup();
   data.forEach(({current:c},i)=>{
    const [lat,lon,city]=sites[i],v=c.wind_speed_10m,d=c.wind_direction_10m,p=c.precipitation;
-   const values=[];
-   if(toggled('wind')&&Number.isFinite(v)&&Number.isFinite(d))values.push('<i style="transform:rotate('+d+'deg)">↓</i>'+Math.round(v)+' kt');
-   if(toggled('precip')&&Number.isFinite(p))values.push('<span>'+p.toFixed(1)+' mm</span>');
-   if(!values.length)return;
-   const html='<b>'+values.join(' ')+'</b>';
-   L.marker([lat,lon],{zIndexOffset:-450,icon:L.divIcon({className:'wxValue',html,iconSize:[66,32]})}).bindPopup(city+' · modelo '+clock(c.time*1000)+'<br>Viento a 10 m desde '+(d??'—')+'° · '+(v??'—')+' kt<br>Precipitación '+(p??'—')+' mm en '+c.interval/60+' min').addTo(g);
+   const wind=toggled('wind')&&Number.isFinite(v)&&Number.isFinite(d);
+   if(!wind&&!(toggled('precip')&&Number.isFinite(p)))return;
+   const color=v<10?'#90ffdf':v<20?'#7bdcff':v<30?'#ffd066':'#ff8977';
+   const html=wind?'<svg viewBox="0 0 24 24" style="transform:rotate('+d+'deg)"><path d="M12 2v18m-6-7 6 7 6-7" stroke="'+color+'" stroke-linecap="round" stroke-width="3" fill="none"/></svg>':'<em></em>';
+   L.marker([lat,lon],{pane:'localWx',title:city,alt:city,icon:L.divIcon({className:'wxValue',html,iconSize:[32,32]})}).bindPopup(city+' · modelo '+clock(c.time*1000)+'<br>Viento a 10 m desde '+(d??'—')+'° · '+(v??'—')+' kt<br>Precipitación '+(p??'—')+' mm en '+c.interval/60+' min').addTo(g);
   });
   if(!g.getLayers().length)throw Error();
-  return [g,clock(data[0].current.time*1000)+' · Modelo · mm en '+data[0].current.interval/60+' min / kt'];
+  return [g,clock(data[0].current.time*1000)+' · Tocá una localidad. Modelo · mm en '+data[0].current.interval/60+' min / kt'];
  }
  async function update(k){
+  if(k==='ir'&&timer!==null){if(toggled('ir'))return;stop()}
   const ids=k==='model'?['precip','wind']:[k];
   const enabled=()=>ids.some(toggled);
   for(const id of ids)if(!toggled(id))status(id,'');
@@ -107,13 +198,14 @@ window.initStorm=(map,frame,menu)=>{
    const [group,msg]=await (k==='model'?model():k==='alerts'?alerts():satellite(k));
    layers[k]?.remove();
    if(enabled()){layers[k]=group.addTo(map);report(msg)}
-  }catch{layers[k]?.remove();report('Sin datos · Revisá la fuente')}
+  }catch{if(k==='ir')latest=0;layers[k]?.remove();report('Sin datos · Revisá la fuente')}
   finally{pending.delete(k)}
  }
+ $('timewind').insertAdjacentHTML('afterend','<small>Flechas en kt · verde &lt;10, celeste 10–19, amarillo 20–29, coral ≥30. Tocá para ver valores.</small>');
  const refresh=()=>['alerts','ir','glm','model'].forEach(update);
  for(const id of Object.keys(labels)){
   const b=$('wx'+id);
-  b.checked=location.pathname.endsWith('/tormentas.html')&&['alerts','glm','ir'].includes(id);
+  b.checked=/\/(tormentas|clima)\.html$/.test(location.pathname)&&['alerts','glm','ir'].includes(id);
   b.onchange=()=>update(['precip','wind'].includes(id)?'model':id);
  }
  window.refreshStorm=refresh;
